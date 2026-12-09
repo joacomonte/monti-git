@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.9.0",
+    "changes": [
+      { "kind": "improved", "title": "Bigger branch cards with their actions", "detail": "In the Collapsed view each branch card shows its last commit, where it's merged in words, and buttons for what's next: Commit, Push, Update from main, Check out, Safe to delete and Focus." },
+      { "kind": "improved", "title": "No more Dashboard", "detail": "The app opens on the graph. Everything the Dashboard did now lives on the branch cards; the Safe to delete filter shows what's ready to clean up." }
+    ]
+  },
+  {
     "version": "1.8.2",
     "changes": [
       { "kind": "fixed", "title": "Uncommitted changes open in the tree", "detail": "The folders with changes now open by themselves on the uncommitted row, also when it was already selected, after switching repositories, or when new files change while you look. Folders you collapse stay collapsed." }
