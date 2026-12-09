@@ -34,8 +34,7 @@ debug = false
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
-lto = true # with one codegen unit: a smaller, a bit faster binary, for a slower release build
-codegen-units = 1
+lto = "thin" # thin LTO and default parallel codegen: much faster release builds, for a slightly bigger binary
 opt-level = 3
 panic = "abort"
 strip = true
