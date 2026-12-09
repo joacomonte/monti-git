@@ -1,5 +1,5 @@
 // What a branch card says about where its work is, from the card facts Rust computes (branches::Status). One rule for
-// the graph's cards and the dashboard.
+// the graph's cards.
 import type { Card } from "./api";
 import { localName } from "./refs";
 

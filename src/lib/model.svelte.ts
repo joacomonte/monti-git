@@ -46,7 +46,7 @@ const EMPTY: History = {
 type Snapshot = {
   history: History;
   limit: number;
-  view: { showGraph: boolean; selectedId: string | null; fileFilter: string | null; diffOpen: boolean; focus: string[] | null; historyPath: string | null };
+  view: { selectedId: string | null; fileFilter: string | null; diffOpen: boolean; focus: string[] | null; historyPath: string | null };
 };
 
 /** The file in the diff pane: its rows, and whether they're its whole content instead of its diff. */
@@ -66,8 +66,6 @@ export class RepoModel {
   branchesOnly = $state(prefs.get("branchesOnly", true)); // "Commits collapsed", on by default
   focus = $state.raw<string[] | null>(null); // "Only this branch": the branch and its base, the rest of the graph hidden
   historyPath = $state<string | null>(null); // a file's history: the graph shows only the commits that touched it
-  showGraph = $state(true); // the graph is the app; the Dashboard tab is a placeholder for what comes next
-  dashboardView = $state<"safe" | null>(null); // a view inside the dashboard: "Dashboard › Safe to delete" in the header
   scrollTo = $state.raw<{ id: string } | null>(null); // a row to bring into view, once (CommitList takes it)
   private limit = PAGE;
   private viewEnd = 0; // last row on screen: a refresh near the top only reloads the first page
@@ -94,15 +92,15 @@ export class RepoModel {
 
   constructor() {
     const last = prefs.get("lastRepo", null);
-    if (last && this.isListed(last)) this.open(last, "dashboard"); // the app opens on the dashboard
+    if (last && this.isListed(last)) this.open(last);
     if (this.hasSources) this.refreshRepos();
   }
 
-  /** Opens `path`, on `view` if given; otherwise as it was left (the graph the first time). */
-  open(path: string, view?: "graph" | "dashboard") {
+  /** Opens `path` as it was left (the graph the first time). */
+  open(path: string) {
     if (this.repo && this.repo !== path && !this.error) {
-      const { showGraph, selectedId, fileFilter, diffOpen, focus, historyPath } = this;
-      this.cache.set(this.repo, { history: this.history, limit: this.limit, view: { showGraph, selectedId, fileFilter, diffOpen, focus, historyPath } });
+      const { selectedId, fileFilter, diffOpen, focus, historyPath } = this;
+      this.cache.set(this.repo, { history: this.history, limit: this.limit, view: { selectedId, fileFilter, diffOpen, focus, historyPath } });
     }
     this.repo = path;
     prefs.set("lastRepo", path); // reopened on next launch
@@ -120,7 +118,6 @@ export class RepoModel {
     const cached = this.cache.get(path);
     this.history = cached?.history ?? EMPTY;
     this.limit = cached?.limit ?? PAGE;
-    this.showGraph = view ? view === "graph" : (cached?.view.showGraph ?? true);
     this.focus = cached?.view.focus ?? null;
     this.historyPath = cached?.view.historyPath ?? null;
     this.selectedId = null;
@@ -225,26 +222,16 @@ export class RepoModel {
     return request;
   }
 
-  focusFrom = $state<"graph" | "dashboard">("graph"); // where the focus view was opened from: its Back goes there
-
   /** Graph shows only `branch` and its base (where it was cut from, else main); null = everything again. */
-  async setFocus(branch: string | null, base: string | null = this.history.base, from: "graph" | "dashboard" = "graph") {
-    if (branch) this.focusFrom = from;
+  async setFocus(branch: string | null, base: string | null = this.history.base) {
     this.focus = branch ? [...new Set([branch, base].filter((r): r is string => r != null))] : null;
     this.limit = PAGE;
     await this.reload();
   }
 
-  /** The focus view's Back: the whole graph, or the dashboard when it was opened from there. */
-  async leaveFocus() {
-    if (this.focusFrom === "dashboard") this.showGraph = false;
-    await this.setFocus(null);
-  }
-
   /** Graph shows only the commits that touched `path` (null = everything again), keeping the file open. */
   async setHistory(path: string | null) {
     this.historyPath = path;
-    this.showGraph = true;
     this.limit = PAGE;
     await this.reload();
   }
@@ -598,7 +585,6 @@ export class RepoModel {
    *  "My branches only" (someone else's branch) turns that filter off, so it can be shown. */
   async revealCommit(repo: string, id: string) {
     if (this.repo !== repo) this.open(repo);
-    this.showGraph = true;
     if (this.focus) await this.setFocus(null);
     if (this.historyPath) await this.setHistory(null);
     if (!(await this.loadUntil(id)) && this.onlyMine && this.repo === repo) {

@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { LayoutGrid, TriangleAlert, Waypoints } from "@lucide/svelte";
+  import { TriangleAlert, Waypoints } from "@lucide/svelte";
   import Breadcrumb from "$lib/components/Breadcrumb.svelte";
   import CommitSearch from "$lib/components/CommitSearch.svelte";
   import CheckoutPrompt from "$lib/components/CheckoutPrompt.svelte";
   import CommitList from "$lib/components/CommitList.svelte";
   import DiffPane from "$lib/components/DiffPane.svelte";
-  import Dashboard from "$lib/components/Dashboard.svelte";
   import DeleteUntracked from "$lib/components/DeleteUntracked.svelte";
   import RepoSetup from "$lib/components/RepoSetup.svelte";
   import FileTree from "$lib/components/FileTree.svelte";
@@ -21,8 +20,6 @@
   import GraphToolbar from "$lib/components/GraphToolbar.svelte";
   import { RepoModel } from "$lib/model.svelte";
   import { prefs } from "$lib/prefs";
-  import { fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
 
   const model = new RepoModel();
   let treeWidth = $state(prefs.get("treeWidth", 360)); // remembered pane sizes
@@ -31,7 +28,6 @@
   // Panes keep room for the graph (500px) and the tree (240px); the remembered size applies when it fits.
   const treeMax = $derived(Math.max(220, space.width - 500));
   const diffMax = $derived(Math.max(150, space.height - 240));
-  let sliding = $state(false); // Dashboard ↔ Graph slide in progress
   $effect(() => prefs.set("treeWidth", treeWidth));
   $effect(() => prefs.set("diffHeight", diffHeight));
   let searching = $state(false); // ⌘K commit search open
@@ -63,16 +59,11 @@
 
   <main class="relative flex min-w-0 flex-col">
     {#if model.isRefreshing}<div class="refresh-bar" title="Refreshing: checking the repo for anything new"></div>{/if}
-    <!-- Top row: where you are (a breadcrumb) on the left, Dashboard and Logs on the right. The strip drags the window. -->
+    <!-- Top row: where you are (a breadcrumb) on the left, Logs on the right. The strip drags the window. -->
     <header data-tauri-drag-region class="relative flex h-[72px] shrink-0 items-center gap-2 px-4 pt-1">
       {#if model.repo && !model.error && model.hasSources && !model.onboarding}
         <Breadcrumb {model} />
-        <!-- Dashboard: every repo's recently active branches; the same button goes back to the graph. -->
         <div class="ml-auto flex items-center gap-1">
-          <button class="side-btn" class:on={!model.showGraph} aria-pressed={!model.showGraph} id="view-dashboard"
-            title={model.showGraph ? "Dashboard: the branches with recent commits in every repo" : "Back to the graph"} onclick={() => (model.showGraph = !model.showGraph)}>
-            <LayoutGrid size={14} />Dashboard
-          </button>
           <LogsPanel {model} />
         </div>
       {/if}
@@ -94,17 +85,6 @@
           <span class="text-[15px] font-semibold text-foreground">No repository</span>
           <span class="text-[12px]">Pick one in the sidebar</span>
         </div>
-      {:else}
-        <!-- Dashboard ↔ Graph slide sideways like the tabs above, both in the same grid cell while they cross. Their own
-             entrance animations (cards rising) are skipped during the slide, so the motion stays purely horizontal. -->
-        {@const direction = model.showGraph ? 1 : -1}
-        <div class="views">
-          {#key model.showGraph}
-            <div class="view" class:sliding
-              in:fly={{ x: 80 * direction, duration: 380, easing: cubicOut }} out:fly={{ x: -80 * direction, duration: 380, easing: cubicOut }}
-              onintrostart={() => (sliding = true)} onintroend={() => (sliding = false)}>
-      {#if !model.showGraph}
-        <Dashboard {model} />
       {:else if model.history.commits.length === 0 && model.isLoading}
         <Loader title="Loading history" detail="Reading the latest commits (git log)" />
       {:else}
@@ -128,10 +108,6 @@
           {/if}
         </div>
       {/if}
-            </div>
-          {/key}
-        </div>
-      {/if}
     </div>
   </main>
 </div>
@@ -146,12 +122,6 @@
 {#if model.doomed}<DeleteUntracked {model} paths={model.doomed} onclose={() => (model.doomed = null)} />{/if}
 
 <style>
-  .views { display: grid; height: 100%; overflow: hidden; }
-  .view { grid-area: 1 / 1; min-height: 0; height: 100%; }
-  .sliding :global(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
-  .side-btn { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted-foreground); }
-  .side-btn:hover { color: var(--foreground); background: oklch(0.5 0 0 / 0.1); }
-  .side-btn.on { color: var(--primary); background: color-mix(in oklab, var(--primary) 12%, transparent); }
   /* Thin sliding line along the top while cached content is being refreshed. */
   .refresh-bar {
     position: absolute; top: 0; left: 0; z-index: 10; height: 2px; width: 30%; pointer-events: none;

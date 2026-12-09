@@ -45,16 +45,10 @@
 {/if}
 {#if model.focus}
   <div class="focus-banner" id="focus-banner">
-    <button class="back" id="focus-close" title={model.focusFrom === "dashboard" ? "Back to the dashboard" : "Back to the whole graph, where you were"}
-      onclick={() => model.leaveFocus()}>
-      <ArrowLeft size={16} />{model.focusFrom === "dashboard" ? "Back to dashboard" : "Back to full graph"}
+    <button class="back" id="focus-close" title="Back to the whole graph, where you were"
+      onclick={() => model.setFocus(null)}>
+      <ArrowLeft size={16} />Back to full graph
     </button>
-    <!-- Opened from the dashboard: Back goes there, so the whole graph gets its own way out. -->
-    {#if model.focusFrom === "dashboard"}
-      <button class="switch" id="focus-to-graph" title="Leave the focus view for this repo's whole graph" onclick={() => model.setFocus(null)}>
-        <X size={15} />Exit focus view
-      </button>
-    {/if}
     {#if model.history.fastForwarded}
       <span class="mode" title="The base was moved up to this branch (fast-forward): there's no merge commit, the base simply went on from its last commit.">
         Fast-forwarded into {model.history.base}: no merge, it went on from here</span>
@@ -81,7 +75,5 @@
     background: color-mix(in oklab, var(--primary) 8%, transparent); }
   .focus-banner .back { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--primary); background: color-mix(in oklab, var(--primary) 12%, transparent); }
   .focus-banner .back:hover { background: color-mix(in oklab, var(--primary) 22%, transparent); }
-  .focus-banner .switch { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; margin-left: -6px; border-radius: 9px; font-size: 13.5px; font-weight: 600; color: var(--muted-foreground); }
-  .focus-banner .switch:hover { color: var(--foreground); background: oklch(0.5 0 0 / 0.1); }
   .focus-banner .mode { font-size: 13px; color: var(--muted-foreground); }
 </style>

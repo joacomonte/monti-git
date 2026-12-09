@@ -6,7 +6,6 @@ mod blame;
 mod branches;
 mod changes;
 mod conflicts;
-mod dashboard;
 mod diff;
 mod editors;
 mod git;
@@ -137,18 +136,6 @@ fn blame(repo: String, path: String, rev: Option<String>) -> Result<blame::Blame
 #[tauri::command(async)]
 fn branch_status(repo: String, refs: Vec<String>, base: String, targets: Vec<String>) -> Vec<branches::Status> {
     branches::status(Path::new(&repo), &refs, &base, &targets)
-}
-
-/// The dashboard: in every repo, the branches with a commit in the last `days`, with their card facts.
-/// Dashboard › Safe to delete, a page at a time from `start`.
-#[tauri::command(async)]
-fn safe_to_delete(repos: Vec<dashboard::RepoPicks>, only_mine: bool, start: usize, limit: usize) -> dashboard::SafePage {
-    dashboard::safe_to_delete(&repos, only_mine, start, limit)
-}
-
-#[tauri::command(async)]
-fn recent_activity(repos: Vec<dashboard::RepoPicks>, days: u32, only_mine: bool) -> Vec<dashboard::RepoActivity> {
-    dashboard::activity(&repos, days, only_mine)
 }
 
 /// Filters, fast pass: every branch (yours only with `only_mine`) and, per target, the ones already in it by history.
@@ -417,7 +404,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_repos, is_repo, open_file, list_editors,
-            load_history, load_changes, load_diff, commit_info, blame, branch_status, recent_activity, safe_to_delete, merged_into, branch_tip, last_commit_message, rewrites_pushed,
+            load_history, load_changes, load_diff, commit_info, blame, branch_status, merged_into, branch_tip, last_commit_message, rewrites_pushed,
             changed_file_count, git_logs, github_status, open_url,
             search_commits, search_code, search_lines, commit_places,
             sync, checkout, pull, delete_branch, deletion, update_branch, update_advice, base_status, start_feature, move_branch, push, pull_and_push,

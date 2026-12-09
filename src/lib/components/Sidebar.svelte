@@ -2,7 +2,7 @@
      recent activity or by name; repos hidden from a folder are listed in the Add or edit popover. -->
 <script lang="ts">
   import { whatsNew } from "./WhatsNew.svelte";
-  import { Search, ArrowDownAZ, ArrowUpDown, LayoutDashboard, Check, ChevronRight, ArrowUpRight, Clock, CloudDownload, Eye, EyeOff, Sparkles, Copy, FolderGit2, FolderMinus, FolderTree, GitBranch, Layers, List, Plus, RefreshCw, Star, TriangleAlert, X } from "@lucide/svelte";
+  import { Search, ArrowDownAZ, ArrowUpDown, Check, ChevronRight, ArrowUpRight, Clock, CloudDownload, Eye, EyeOff, Sparkles, Copy, FolderGit2, FolderMinus, FolderTree, GitBranch, Layers, List, Plus, RefreshCw, Star, TriangleAlert, X } from "@lucide/svelte";
   import ActionRow from "./ActionRow.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import { Button } from "$lib/components/ui/button";
@@ -65,7 +65,7 @@
     return [...(pinned.length ? [["Favorites", pinned] as const] : []), ...[...groups].sort(byGroup)];
   });
 
-  // The open repo stays in sight: opening one from the dashboard (graph or focus view) scrolls the list to it.
+  // The open repo stays in sight: opening one elsewhere (a search result, say) scrolls the list to it.
   $effect(() => {
     if (model.repo) document.getElementById(`repo-${model.repo}`)?.scrollIntoView({ block: "nearest" });
   });
@@ -177,11 +177,6 @@
         <RefreshCw size={13} class={model.isAutoSyncing ? "animate-spin" : ""} />
       </button>
     </div>
-    <!-- Right above the list: back to the dashboard. -->
-    <button class="dashboard" class:active={!model.showGraph} id="sidebar-dashboard"
-      onclick={() => { model.showGraph = false; model.dashboardView = null; }}>
-      <LayoutDashboard size={15} />Dashboard
-    </button>
     {#each sections as [owner, list], i (owner)}
       {#if i === 0}
         <!-- The first header also holds the one subtle icon for how the list is laid out. -->
@@ -209,7 +204,7 @@
           class="repo flex h-[30px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px]"
           class:active={model.repo === repo.path}
           id="repo-{repo.path}"
-          onclick={() => model.open(repo.path, "graph")}
+          onclick={() => model.open(repo.path)}
           oncontextmenu={(e) => { e.preventDefault(); menu = { x: e.clientX, y: e.clientY, repo }; }}
         >
           <!-- Hidden until hover: it grows in from the left and pushes the name right. No tooltip
@@ -317,12 +312,6 @@
     .search { width: 26px; justify-content: center; padding: 0; margin-left: auto; }
     .search .label, .search kbd { display: none; }
   }
-  .dashboard {
-    display: flex; width: 100%; align-items: center; gap: 8px; height: 36px; margin: 10px 0 0; padding: 0 10px; border-radius: 8px;
-    font-size: 13.5px; font-weight: 600; color: var(--muted-foreground); transition: color 0.15s, background 0.15s;
-  }
-  .dashboard:hover { color: var(--foreground); background: var(--quinary); }
-  .dashboard.active { color: var(--foreground); }
   :global(.layout-trigger) { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--tertiary); opacity: 0.7; transition: opacity 0.15s, background 0.15s; }
   :global(.layout-trigger:hover), :global(.layout-trigger[data-state="open"]) { opacity: 1; color: var(--foreground); background: oklch(0.5 0 0 / 0.08); }
   .layout-title { padding: 6px 8px 2px; font-size: 10.5px; font-weight: 600; color: var(--tertiary); }

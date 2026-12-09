@@ -168,10 +168,6 @@ export type Advice = {
  *  the base or an environment; `fetched` false: offline, judged on the last fetch. */
 export type Deletion = { local: boolean; remote: boolean; current: boolean; dirty: boolean; missing: string[]; target: boolean; fetched: boolean };
 
-/** Dashboard: a branch with recent commits and its card facts (null without a base to compare with). */
-export type ActiveBranch = { name: string; tip: string; date: number; author: string; subject: string; status: Omit<Card, "local"> | null };
-/** Dashboard: one repo's recently active branches, newest first. */
-export type RepoActivity = { repo: string; base: string | null; current: string | null; changed: number; edited: number; branches: ActiveBranch[] };
 /** A repo with the user's picks for it (null = detected). */
 export type RepoPicks = { path: string; preferred: string | null; environments: string[] | null };
 
@@ -209,11 +205,6 @@ export const api = {
   /** Filters, fast pass: every branch and, per target, the ones already in it by history. */
   mergedInto: (repo: string, targets: string[], onlyMine: boolean) =>
     invoke<{ all: string[]; merged: [string, string[]][] }>("merged_into", { repo, targets, onlyMine }),
-  /** Dashboard: in every repo, the branches with a commit in the last `days` (yours only with `onlyMine`). */
-  recentActivity: (repos: RepoPicks[], days: number, onlyMine: boolean) => invoke<RepoActivity[]>("recent_activity", { repos, days, onlyMine }),
-  /** Dashboard › Safe to delete: up to `limit` from `start`; `next` is where the following page starts (null: no more). */
-  safeToDelete: (repos: RepoPicks[], onlyMine: boolean, start: number, limit: number) =>
-    invoke<{ items: (ActiveBranch & { repo: string })[]; next: number | null }>("safe_to_delete", { repos, onlyMine, start, limit }),
   branchTip: (repo: string, branch: string) => invoke<string | null>("branch_tip", { repo, branch }),
   lastCommitMessage: (repo: string) => invoke<string>("last_commit_message", { repo }),
   /** Whether amending or squashing would change commits already on the server (then it force-pushes). */
