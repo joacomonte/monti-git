@@ -1,7 +1,7 @@
 <!-- Virtualized commit list: only the rows on screen are in the DOM. Rows touch so the graph lines stay continuous. -->
 <script lang="ts">
-  import { Archive, ArchiveRestore, ArrowRight, Copy, Ellipsis, Focus, GitCommitHorizontal, LoaderCircle, PackageOpen, Sparkles, Trash2 } from "@lucide/svelte";
-  import { api, WORKTREE_ID, type Advice, type Card, type Commit, type GithubStatus } from "$lib/api";
+  import { Archive, ArchiveRestore, ArrowRight, Copy, GitCommitHorizontal, GitMerge, LoaderCircle, PackageOpen, Sparkles, Trash2 } from "@lucide/svelte";
+  import { api, WORKTREE_ID, type Advice, type Card, type Commit, type GitopsDeploy, type GithubStatus } from "$lib/api";
   import type { RepoModel } from "$lib/model.svelte";
   import { CopyFlash } from "$lib/clipboard.svelte";
   import { edited, plural, subject, when } from "$lib/format";
@@ -24,7 +24,8 @@
   const commits = $derived(model.history.commits);
 
   const ROW = 68; // two lines: branch badges (or the uncommitted row) above the subject
-  const CARD = 84; // Commits collapsed: a row with branch rows (name, last commit, stacked ticks | next step, Focus, ⋯)
+  const GAP = 18; // Commits collapsed: air between branch cards, inside each slot (9px above and below) so offsets and the graph's node stay centered
+  const CARD = 122 + GAP; // Commits collapsed: a row with branch rows (name, last commit, ticks, N commits | ⋯); the card itself is 122px
   const LINE = 44; // plain commit: date · subject · author on one line
   const QUIET = 32; // merge without refs: a short single-line row, so real commits lead
 
@@ -81,6 +82,29 @@
   });
   const cardOf = (ref: string): Card | null => cards.get(refName(ref)) ?? null;
 
+  // Deploys through a sibling GitOps repo (none: nothing comes back): asked for the cards already in the base, once
+  // per history load, after their facts arrive.
+  let deploys = $state.raw(new Map<string, GitopsDeploy["envs"]>());
+  let deploysAsked: { for: unknown; refs: Set<string> } = { for: null, refs: new Set() };
+  $effect(() => {
+    void model.repo;
+    deploys = new Map();
+  });
+  $effect(() => {
+    const loaded = commits, repo = model.repo, base = model.history.base;
+    if (!repo || !base) return;
+    if (deploysAsked.for !== loaded) deploysAsked = { for: loaded, refs: new Set() };
+    const refs = [...cards.values()].filter((c) => inBase(c) && !deploysAsked.refs.has(c.ref)).map((c) => c.ref);
+    if (!refs.length) return;
+    refs.forEach((ref) => deploysAsked.refs.add(ref));
+    api.gitopsStatus(repo, refs, base).then((found) => {
+      if (model.repo !== repo) return;
+      const next = new Map(deploys);
+      for (const d of found) next.set(d.ref, d.envs);
+      deploys = next;
+    }, () => {});
+  });
+
   // GitHub (pull requests and deploys): asked again with each history load, and every 5 s while a deploy runs.
   const NO_GITHUB: GithubStatus = { pullRequests: {}, deploys: [] };
   let github = $state.raw<GithubStatus>(NO_GITHUB);
@@ -110,6 +134,28 @@
   /** The uncommitted row: its file count is the checked-out card's Commit tile. */
   const worktree = $derived(commits.find((c) => c.id === WORKTREE_ID));
 
+  /** Its work is already in a target (the base, qa…), however it got there: then pushing it or bringing the base in no
+   *  longer applies, even with the upstream gone after a squash merge (every commit then counts as unpushed). */
+  const landed = (card: Card) => card.promotion.some(([, missing, how]) => missing === 0 && how !== "");
+  const VIA: Record<string, string> = { squashed: "via squash", "cherry-picked": "via rebase" };
+  /** How it landed in the base, in a word ("Merged into main · squash #872"). */
+  const KIND: Record<string, string> = { merged: "merge", "fast-forwarded": "fast-forward", "cherry-picked": "rebase", squashed: "squash" };
+  /** How its work got into the base, once it's all there; null until then. */
+  const inBase = (card: Card | null) =>
+    card?.promotion.find(([t, missing, how]) => missing === 0 && how !== "" && localName(t) === localName(model.history.base ?? ""))?.[2] ?? null;
+  /** The furthest stage past the base, from its deploys: production when every app it touched there has it, partly
+   *  when some; else the other environment (QA) the same way; null: just merged (or no GitOps repo). Partly names the
+   *  first app still missing. */
+  function stageOf(envs: GitopsDeploy["envs"] | undefined): { tone: "qa" | "prod"; text: string; missing?: string } | null {
+    const prod = envs?.find((e) => /^prod/.test(e[0])), other = envs?.find((e) => !/^prod/.test(e[0]));
+    const name = (env: string) => (env.length <= 3 ? env.toUpperCase() : env);
+    if (prod && prod[1] === prod[2]) return { tone: "prod", text: `Live in ${prod[0]}` };
+    if (prod && prod[1] > 0) return { tone: "prod", text: `Partly in ${prod[0]}`, missing: prod[3][0] };
+    if (other && other[1] === other[2]) return { tone: "qa", text: `In ${name(other[0])}` };
+    if (other && other[1] > 0) return { tone: "qa", text: `Partly in ${name(other[0])}`, missing: other[3][0] };
+    return null;
+  }
+
   /** Only branches with something to say get status icons. */
   const hasStatus = (card: Card) => card.firstParentCount > 0 || card.behindBase > 0 || mergeState(card) != null;
 
@@ -117,20 +163,20 @@
 
   /** A step running on a row (its spinner text), or a dry run's result: kept while the branch is as far behind as when
    *  it was checked, so a base that moved asks again. */
-  type Flow = { phase: "busy"; text: string } | { phase: "checked"; behind: number; advice: Advice };
+  type Flow = { phase: "busy"; text: string; at: Step } | { phase: "checked"; behind: number; advice: Advice };
   let flows = $state<Record<string, Flow>>({});
   $effect(() => {
     void model.repo;
     flows = {}; // another repo: no dry run of the previous one's
   });
-  async function track(local: string, text: string, work: () => Promise<unknown>) {
-    flows[local] = { phase: "busy", text };
+  async function track(local: string, text: string, at: Step, work: () => Promise<unknown>) {
+    flows[local] = { phase: "busy", text, at };
     try { await work(); } finally { delete flows[local]; }
   }
   async function checkConflicts(card: Card, behind: number) {
     const repo = model.repo, base = model.history.base;
     if (!repo || !base) return;
-    flows[card.local] = { phase: "busy", text: `Checking against ${localName(base)}…` };
+    flows[card.local] = { phase: "busy", text: `Checking against ${localName(base)}…`, at: "sync" };
     const advice = await api.updateAdvice(repo, card.local, base).catch(() => null);
     if (model.repo !== repo) return;
     if (advice) flows[card.local] = { phase: "checked", behind, advice };
@@ -144,7 +190,7 @@
     // A rebase of a pushed branch needs a force push after: the update dialog offers it as its own step.
     if (advice.pushed && method !== "merge") return void (dialog = { kind: "update", card });
     const base = localName(model.history.base ?? "");
-    await track(card.local, method === "merge" ? `Merging ${base}…` : `Rebasing onto ${base}…`, () => model.updateFromParent(card, method));
+    await track(card.local, method === "merge" ? `Merging ${base}…` : `Rebasing onto ${base}…`, "sync", () => model.updateFromParent(card, method));
   }
   /** Conflicts: merges on the checked-out branch and stops in the resolver (only there; elsewhere it aborts). Another
    *  branch is checked out first; with uncommitted changes the checkout asks what to do, then this is clicked again. */
@@ -156,63 +202,68 @@
       await model.runCheckout(card.local, null);
       if (!model.isCurrent(card.local)) return;
     }
-    await track(card.local, `Merging ${localName(model.history.base ?? "")}…`, () => model.updateFromParent(card, "merge"));
+    await track(card.local, `Merging ${localName(model.history.base ?? "")}…`, "sync", () => model.updateFromParent(card, "merge"));
   }
 
   type Pill = { label: string; tip: string; run: () => unknown; disabled?: boolean; quiet?: boolean; arrow?: boolean };
-  type Next = { busy: string } | { note?: { ok: boolean; text: string; how?: string; tip?: string }; main: Pill; alt?: Pill } | null;
+  /** The tick a next step sits on (none: Check out, on a line of its own under the ticks). */
+  type Step = "commit" | "push" | "sync" | "where";
+  type Next = { busy: string; at: Step } | { at?: Step; note?: { ok: boolean; text: string; how?: string; tip?: string }; main: Pill; alt?: Pill } | null;
   /** The row's one action, the first step missing: Commit → Push → bring the base in (dry run first) → Delete once
-   *  merged everywhere. Nothing when only merging into the base or environments is left (that's a PR, on GitHub). */
+   *  merged everywhere. Nothing when only merging into the base or environments is left (that's a PR, on GitHub).
+   *  Labels without counts: the tick next to it says what, the tooltip says how many. */
   function nextOf(card: Card | null, ref: string, changed: number, behind: number, merge: MergeState): Next {
     const flow = card ? flows[card.local] : undefined;
-    if (flow?.phase === "busy") return { busy: flow.text };
+    if (flow?.phase === "busy") return { busy: flow.text, at: flow.at };
     if (isRemote(ref)) return { main: { label: "Check out", tip: "Only on the server\nCreates it here from origin and switches to it", arrow: true, run: () => model.checkout(refName(ref)) } };
-    if (changed) return { main: { label: "Commit", tip: `${plural(changed, "changed file")} not committed${edited(worktree!.date)}\nOpens the commit form on the uncommitted row`, arrow: true, run: () => model.select(WORKTREE_ID) } };
+    if (changed) return { at: "commit", main: { label: "Commit", tip: `${plural(changed, "changed file")} not committed${edited(worktree!.date)}\nOpens the commit form on the uncommitted row`, arrow: true, run: () => model.select(WORKTREE_ID) } };
     if (!card) return null;
-    if (card.unpushed) return { main: { label: `Push ${card.unpushed}`, disabled: model.isSyncing, arrow: true,
+    if (card.unpushed && !landed(card)) return { at: "push", main: { label: "Push", disabled: model.isSyncing, arrow: true,
       tip: `${plural(card.unpushed, "commit")} not pushed yet${card.hasUpstream ? "" : ": the branch was never pushed"}\nSends them to origin, without switching`,
-      run: () => track(card.local, `Pushing ${card.unpushed}…`, () => model.push(card.local)) } };
-    if (behind) {
+      run: () => track(card.local, `Pushing ${card.unpushed}…`, "push", () => model.push(card.local)) } };
+    if (behind && !landed(card)) {
       const base = localName(model.history.base ?? "main");
       const why = `${plural(behind, "commit")} on ${base} this branch doesn't have`;
-      if (flow?.phase !== "checked" || flow.behind !== behind) return { main: { label: "Check conflicts", disabled: model.isSyncing, arrow: true,
+      if (flow?.phase !== "checked" || flow.behind !== behind) return { at: "sync", main: { label: "Check conflicts", disabled: model.isSyncing, arrow: true,
         tip: `${why}\nDry run in memory: would bringing ${base} in conflict? Changes nothing`, run: () => checkConflicts(card, behind) } };
       const advice = flow.advice;
       if (conflicts(advice)) {
         const files = advice.mergeConflicts;
-        return { note: { ok: false, text: files.length ? `${plural(files.length, "file")} conflict` : "Conflicts", tip: files.join("\n") || advice.reason },
+        return { at: "sync", note: { ok: false, text: files.length ? `${plural(files.length, "file")} conflict` : "Conflicts", tip: files.join("\n") || advice.reason },
           main: { label: "Bring in & resolve", quiet: true, disabled: model.isSyncing, arrow: true, run: () => bringInAndResolve(card),
-            tip: `${model.isCurrent(card.local) ? "" : `Checks out ${card.local}, then `}merges ${base} and stops in the resolver` } };
+            tip: `${why}\n${model.isCurrent(card.local) ? "" : `Checks out ${card.local}, then `}merges ${base} and stops in the resolver` } };
       }
       const note = { ok: true, text: "No conflicts", how: advice.recommended ? METHOD[advice.recommended] : undefined, tip: advice.reason };
       // Uncommitted changes in the way (advice.rs leaves nothing recommended): commit them first.
-      if (!advice.recommended) return { note, main: { label: `Bring in ${behind}`, disabled: true, arrow: true, tip: advice.reason, run: () => {} },
+      if (!advice.recommended) return { at: "sync", note, main: { label: "Bring in", disabled: true, arrow: true, tip: `${why}\n${advice.reason}`, run: () => {} },
         alt: { label: "Commit first", quiet: true, tip: "Opens the commit form on the uncommitted row", run: () => model.select(WORKTREE_ID) } };
       const rewrites = advice.pushed && advice.recommended !== "merge";
-      return { note, main: { label: `Bring in ${behind}`, disabled: model.isSyncing, arrow: true, run: () => bringIn(card, advice),
-        tip: `${advice.reason}\n${rewrites ? `Opens the update dialog: a ${METHOD[advice.recommended]} of a pushed branch needs a force push after` : `${advice.recommended === "merge" ? `Merges ${base} into ${card.local}` : `${METHOD[advice.recommended]} of ${card.local} onto ${base}`} (recommended)`}` } };
+      return { at: "sync", note, main: { label: "Bring in", disabled: model.isSyncing, arrow: true, run: () => bringIn(card, advice),
+        tip: `${why}\n${advice.reason}\n${rewrites ? `Opens the update dialog: a ${METHOD[advice.recommended]} of a pushed branch needs a force push after` : `${advice.recommended === "merge" ? `Merges ${base} into ${card.local}` : `${METHOD[advice.recommended]} of ${card.local} onto ${base}`} (recommended)`}` } };
     }
-    if (merge?.kind === "done") return { main: { label: "Delete", tip: `In ${merge.done.join(", ")} · safe to delete\nChecks with the server, then shows the options`, run: () => (dialog = { kind: "delete", card }) } };
+    if (merge?.kind === "done") return { at: "where", main: { label: "Delete", tip: `In ${merge.done.join(", ")} · safe to delete\nChecks with the server, then shows the options`, run: () => (dialog = { kind: "delete", card }) } };
     return null;
   }
 
-  type Tick = { mark: "done" | "todo" | "off"; label: string; tip: string };
-  /** Where the branch is, never redundant: the chain Committed → Pushed → environments → base shows its furthest done
-   *  step (the base counts as past the environments) and, if it's Committed or Pushed, its first missing one; never a
-   *  missing environment. Unsynced (red) only when behind the base. 1–3 lines. */
+  /** `into`: in the base already, drawn as its furthest stage (see `stageOf`) with how it got there (and its pull request). */
+  type Tick = { mark: "done" | "todo" | "off"; label: string; tip: string; step?: Step; into?: string; envs?: GitopsDeploy["envs"] };
+  /** Where the branch is, never redundant: the chain Committed → Pushed → environments → base is one line, its first
+   *  missing step (Committed or Pushed: the row shows only that step's button) or, all done, its furthest one (the base
+   *  counts as past the environments); never a missing environment. Unsynced (red) only when behind the base. 1–2 lines. */
   function ticksOf(card: Card, changed: number, behind: number, merge: MergeState): Tick[] {
     const base = localName(model.history.base ?? "main");
     const out: Tick[] = [];
-    if (changed) out.push({ mark: "todo", label: "Committed", tip: `${plural(changed, "changed file")} not committed` });
-    else if (card.unpushed) out.push({ mark: "done", label: "Committed", tip: "Committed: nothing pending" },
-      { mark: "todo", label: "Pushed", tip: `${plural(card.unpushed, "commit")} only on this computer${card.hasUpstream ? "" : ": never pushed"}` });
+    if (changed) out.push({ mark: "todo", label: "Committed", tip: `${plural(changed, "changed file")} not committed`, step: "commit" });
+    else if (card.unpushed && !landed(card)) out.push({ mark: "todo", label: "Pushed", tip: `${plural(card.unpushed, "commit")} only on this computer${card.hasUpstream ? "" : ": never pushed"}`, step: "push" });
     else {
       const furthest = merge?.done.includes(base) ? base : merge?.done.at(-1);
       // How it got there, per target (merged, squashed…), and what's still missing.
-      const where = card.promotion.map(([t, missing, how]) => `${localName(t)}: ${missing ? `not yet (${plural(missing, "commit")})` : how || "in it"}`).join("\n");
-      out.push(furthest ? { mark: "done", label: furthest, tip: where } : { mark: "done", label: "Pushed", tip: "Pushed: everything is on origin" });
+      const where = card.promotion.map(([t, missing, how]) => `${localName(t)}: ${missing ? `not yet (${plural(missing, "commit")})` : VIA[how] ?? (how || "in it")}`).join("\n");
+      const how = inBase(card), pr = github.pullRequests[card.local];
+      if (furthest === base && how) out.push({ mark: "done", label: `Merged into ${base}`, tip: where, step: "where", into: `${KIND[how]}${pr?.state === "merged" ? ` #${pr.number}` : ""}`, envs: deploys.get(card.ref) });
+      else out.push(furthest ? { mark: "done", label: furthest, tip: where, step: "where" } : { mark: "done", label: "Pushed", tip: "Pushed: everything is on origin", step: "where" });
     }
-    if (behind) out.push({ mark: "off", label: "Unsynced", tip: `${plural(behind, "commit")} on ${base} this branch doesn't have` });
+    if (behind && !landed(card)) out.push({ mark: "off", label: "Unsynced", tip: `${plural(behind, "commit")} on ${base} this branch doesn't have`, step: "sync" });
     return out;
   }
 
@@ -320,7 +371,7 @@
   }
 
   /** A pill or card: its branch menu right under it, or closed if it was already open for it. */
-  function openBranchMenu(e: MouseEvent, ref: string, commit: Commit) {
+  function openBranchMenu(e: MouseEvent | KeyboardEvent, ref: string, commit: Commit) {
     e.stopPropagation();
     const name = refName(ref);
     if (menu?.kind === "branch" && menu.name === name && menu.commit.id === commit.id) return void (menu = null);
@@ -344,7 +395,7 @@
     {#each commits.slice(start, end) as commit, k (commit.id)}
       {@const i = start + k}
       {@const selected = commit.id === model.selectedId}
-      <div class="row absolute inset-x-0 flex" class:selected class:stash={!!commit.stash} style:top="{offsets[i]}px" style:height="{heightOf(commit)}px"
+      <div class="row absolute inset-x-0 flex" class:selected class:stash={!!commit.stash} class:cards={hasCards(commit)} style:top="{offsets[i]}px" style:height="{heightOf(commit)}px"
         role="option" aria-selected={selected} tabindex="-1" id="commit-row-{commit.id}"
         onclick={() => model.select(selected ? null : commit.id)} onkeydown={(e) => e.key === "Enter" && model.select(commit.id)}
         oncontextmenu={(e) => rowMenu(e, commit)}>
@@ -405,8 +456,8 @@
 </div>
 
 <!-- Commits collapsed: a branch as a full-width row. Left: name (folder muted), its last commit, where it is as stacked
-     ticks. Right: its next step as one button (the dry run's result on the reserved line above), then Focus and ⋯.
-     Nothing in the flow changes the row's height. -->
+     ticks (the tick the next step resolves is its button; the dry run's result after it), "N commits" (Focus).
+     Right: ⋯. Nothing in the flow changes the row's height. -->
 {#snippet branchCard(badge: { ref: string; isSynced: boolean }, commit: Commit, i: number)}
   {@const own = cardOf(badge.ref)}
   {@const name = localName(refName(badge.ref))}
@@ -418,62 +469,89 @@
   <!-- Merged everywhere: being behind the base doesn't matter any more (no Unsynced, no bringing it in). -->
   {@const behind = merge?.kind === "done" ? 0 : (own?.behindBase ?? 0)}
   {@const next = nextOf(own, badge.ref, changed, behind, merge)}
+  {@const ticks = own ? ticksOf(own, changed, behind, merge) : []}
   {@const stop = (action: () => unknown) => (e: MouseEvent) => { e.stopPropagation(); action(); }}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <!-- The row's body opens its menu; every button inside does its own thing (and stops the click). -->
-  <div class="bcard" id="branch-card-row-{name}" onclick={(e) => openBranchMenu(e, badge.ref, commit)} onmouseenter={() => (spot = model.history.rows[i].color)}
+  <!-- The card opens its menu (click, Enter or Space); every button inside does its own thing (and stops the click). -->
+  <div class="bcard" id="branch-card-row-{name}" role="button" tabindex="0" aria-label={`${name}: menu`}
+    onclick={(e) => openBranchMenu(e, badge.ref, commit)}
+    onkeydown={(e) => { if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return; e.preventDefault(); openBranchMenu(e, badge.ref, commit); }}
+    onmouseenter={() => (spot = model.history.rows[i].color)}
     onmouseleave={() => (spot = null)} oncontextmenu={(e) => { e.preventDefault(); openBranchMenu(e, badge.ref, commit); }} class:head
-    style:--lane={laneColor(model.history.rows[i].color)} aria-busy={isPending(badge.ref)}>
-    <span class="lane"></span>
+    style:--lane={laneColor(model.history.rows[i].color)} style:--main={laneColor(0)} aria-busy={isPending(badge.ref)}>
     <div class="txt">
-      <span class="nm" title={head ? `${name}\nChecked out: your working copy is on this branch` : name}>
+      <span class="nm">
         <span class="leaf">{name.slice(slash + 1)}</span><span class="dir font-mono">{name.slice(0, slash + 1)}</span>
-        {#if head}<span class="sr-only">checked out</span>{/if}
         {#if github.pullRequests[name]}<PrBadge pr={github.pullRequests[name]} id="branch-pr-{name}" />{/if}
         {#if deploy}<DeployStatus {deploy} id="branch-deploy-{name}" />{/if}
       </span>
-      <span class="sub1" title={`${commit.subject}\n${commit.author} · ${new Date(commit.date * 1000).toLocaleString()}`}>{commit.subject} · {commit.author} · {when(commit.date)}</span>
-      <!-- Placeholder bar while its facts load. -->
+      <span class="sub1">{commit.subject} · {commit.author} · {when(commit.date)}</span>
+      <!-- Where it is, on one line: the chain's tick, Unsynced, Check out (a placeholder bar while its facts load). The tick
+           the next step resolves is itself the button; the others are plain text. -->
       <ul class="ticks">
-        {#if own}
-          {#each ticksOf(own, changed, behind, merge) as tick (tick.label)}
-            <li class="tick {tick.mark}" title={tick.tip}>{@render mark(tick.mark)}<span>{tick.label}</span></li>
-          {/each}
-        {:else if isPending(badge.ref)}<li><span class="skel"></span></li>{/if}
+        {#each ticks as tick (tick.label)}
+          <li class="tick {tick.mark}">
+            {#if next && next.at === tick.step}{@render step(next, name, tick)}
+            {:else}<span class="tl">{@render face(tick)}</span>{/if}
+          </li>
+        {/each}
+        {#if !own && isPending(badge.ref)}<li class="tick"><span class="skel"></span></li>{/if}
+        <!-- No tick it resolves (Check out, or the facts still loading): named by its action. -->
+        {#if next && !ticks.some((t) => t.step === next.at)}<li class="tick">{@render step(next, name, null)}</li>{/if}
       </ul>
+      <!-- Focus: the branch's own commits, alone in the graph. -->
+      <div class="tick commits"><button class="tl go" id="branch-focus-{name}"
+        onclick={stop(() => openFocus(refName(badge.ref)))}>{@render stack()}<span>{own ? `See ${plural(own.firstParentCount, "commit")}` : "See commits"}</span><ArrowRight size={13} class="arw" /></button></div>
     </div>
-    <div class="next">
-      {#if next && "busy" in next}
-        <div class="note"></div>
-        <span class="pill busy" role="status"><LoaderCircle size={13} class="spin" />{next.busy}</span>
-      {:else if next}
-        <div class="note" aria-live="polite">
-          {#if next.note}
-            <span class="flex items-center gap-[5px]" title={next.note.tip}>{@render mark(next.note.ok ? "done" : "todo")}<span class:muted={!next.note.ok}>{next.note.text}</span>{#if next.note.how}<span class="muted">· {next.note.how}</span>{/if}</span>
-          {/if}
-        </div>
-        <div class="main">
-          {@render pill(next.main, `branch-next-${name}`)}
-          {#if next.alt}{@render pill(next.alt, `branch-next-alt-${name}`)}{/if}
-        </div>
-      {/if}
-    </div>
-    <div class="icons">
-      <button class="qicon" id="branch-focus-{name}" title="Focus: just this branch, its commits and where it merged" aria-label="Focus"
-        onclick={stop(() => openFocus(refName(badge.ref)))}><Focus size={16} strokeWidth={1.75} /></button>
-      <button class="qicon" id="branch-more-{name}" title="More: check out, pull, edit commits, copy…" aria-label="More"
-        onclick={(e) => openBranchMenu(e, badge.ref, commit)}><Ellipsis size={16} strokeWidth={1.75} /></button>
-    </div>
+    {#if head}<span class="here" id="branch-checked-out-{name}"><span class="pulse"></span>Checked out</span>{/if}
   </div>
 {/snippet}
 
-{#snippet pill(p: Pill, id: string)}
-  <button class="pill" class:quiet={p.quiet} {id} title={p.tip} disabled={p.disabled} onclick={(e) => { e.stopPropagation(); p.run(); }}>{p.label}{#if p.arrow}<ArrowRight size={12} />{/if}</button>
+<!-- The next step on its tick's line: the tick as a button (or, with no tick, the action's name), its spinner while it
+     runs, then the dry run's result. -->
+{#snippet step(next: NonNullable<Next>, name: string, tick: Tick | null)}
+  {#if "busy" in next}
+    {#if tick}<span class="tl">{@render face(tick)}</span>{/if}
+    <span class="busy" role="status"><LoaderCircle size={13} class="spin" />{next.busy}</span>
+  {:else}
+    <button class="tl go" id="branch-next-{name}" disabled={next.main.disabled} aria-label={tick ? `${tick.label}: ${next.main.label}` : next.main.label}
+      onclick={(e) => { e.stopPropagation(); next.main.run(); }}>
+      {#if tick}{@render face(tick)}{:else}<span>{next.main.label}</span>{/if}<ArrowRight size={13} class="arw" />
+    </button>
+    {#if next.alt}
+      {@const alt = next.alt}
+      <button class="tl go" id="branch-next-alt-{name}" disabled={alt.disabled} onclick={(e) => { e.stopPropagation(); alt.run(); }}><span>{alt.label}</span><ArrowRight size={13} class="arw" /></button>
+    {/if}
+    {#if next.note}
+      <span class="note" role="status">{@render mark(next.note.ok ? "done" : "todo")}<span class:muted={!next.note.ok}>{next.note.text}</span>{#if next.note.how}<span class="muted">· {next.note.how}</span>{/if}</span>
+    {/if}
+  {/if}
+{/snippet}
+
+<!-- "See N commits": a branch's own line of commits, newest (top) filled; drawn like the lucide set (1.5 stroke, round caps). -->
+{#snippet stack()}
+  <svg class="stack" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+    <circle cx="8" cy="2.75" r="1.75" fill="currentColor" /><path d="M8 4.5v1.75M8 9.75v1.75" /><circle cx="8" cy="8" r="1.75" /><circle cx="8" cy="13.25" r="1.75" />
+  </svg>
+{/snippet}
+
+<!-- A tick's mark and label; in the base already: the merge glyph and "Merged into main" in main's blue, then how. -->
+{#snippet face(tick: Tick)}
+  {#if tick.into}
+    <!-- Its furthest stage, by its icon's color: merged (blue merge), in QA (amber flask), live in prod (green signal). -->
+    {@const stage = stageOf(tick.envs)}
+    {#if !stage}<GitMerge size={14} strokeWidth={2} class="into-mk" /><span class="into">{tick.label}</span><span class="muted">· {tick.into}</span>
+    {:else}
+      <svg class="ico t-{stage.tone}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        {#if stage.tone === "prod"}<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" /><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" /><circle cx="12" cy="12" r="2" /><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" /><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+        {:else}<path d="M10 2v7.5a2 2 0 0 1-.2.9L4.7 20.5a1 1 0 0 0 .9 1.5h12.8a1 1 0 0 0 .9-1.5l-5.1-10.1a2 2 0 0 1-.2-.9V2" /><path d="M8.5 2h7" /><path d="M7 16h10" />{/if}
+      </svg><span class="stage t-{stage.tone}">{stage.text}</span><span class="muted">· {stage.missing ? `${stage.missing} not yet` : tick.into}</span>
+    {/if}
+  {:else}{@render mark(tick.mark)}<span>{tick.label}</span>{/if}
 {/snippet}
 
 <!-- The ticks: done (green ✓), missing (dim –), out of sync with the base (red ✕). -->
 {#snippet mark(kind: Tick["mark"])}
-  <svg class="mk {kind}" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <svg class="mk {kind}" width="13" height="13" viewBox="0 0 12 12" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     {#if kind === "done"}<path d="M2 6.4l2.6 2.6L10 3.4" stroke-width="2" />
     {:else if kind === "off"}<path d="M3.2 3.2l5.6 5.6M8.8 3.2l-5.6 5.6" stroke-width="1.8" />
     {:else}<path d="M3.5 6h5" stroke-width="1.6" />{/if}
@@ -529,79 +607,101 @@
 {/if}
 
 <style>
-  /* Commits collapsed: the branch as a full-width row on the list's own background, hairline below; no lane tint.
-     Grid: name, commit and ticks | next step | Focus, ⋯. The checked-out one is solid neon with dark ink. */
+  /* Commits collapsed: the branch as a big badge (122px: 14px padding around name, commit, the ticks' line and "N
+     commits"; at most 720px wide; the slot adds the GAP around it), off the graph (14px here + the column's 8px padding)
+     and the right edge. No border: frosted glass (backdrop blur) with a faint wash of its lane color over the app's glows
+     and grain. Clicking it (or Enter/Space) opens its menu. The checked-out one stands out by difference (see below). */
   .bcard {
-    --neon: oklch(0.89 0.235 150); --neon-ink: oklch(0.16 0.03 150);
-    --done: oklch(0.58 0.17 150); --off: oklch(0.58 0.2 25); /* light theme: the neon and red would wash out on white */
-    display: grid; flex: 1; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0 6px; min-width: 0; height: 84px;
-    padding: 0 8px 0 14px; color: var(--foreground); box-shadow: inset 0 -1px 0 var(--border);
+    --done: oklch(0.52 0.15 150); --off: oklch(0.55 0.2 25); /* light theme: the neon and red would wash out on white */
+    position: relative; display: grid; flex: 1 1 auto; max-width: 720px; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 10px; min-width: 0;
+    box-sizing: border-box; height: 122px; margin: 0 6px 0 14px; padding: 14px 14px 14px 14px; border-radius: 16px; color: var(--foreground);
+    background: color-mix(in oklab, var(--lane) 4.5%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
   }
-  @media (prefers-color-scheme: dark) { .bcard { --done: var(--neon); --off: oklch(0.68 0.2 25); box-shadow: inset 0 -1px 0 oklch(1 0 0 / 0.07); } }
-  .bcard:hover { background: color-mix(in oklab, var(--foreground) 4%, transparent); }
-  .lane { align-self: start; width: 7px; height: 7px; margin: 11px 4px 0 0; border-radius: 50%; background: color-mix(in oklab, var(--lane) 70%, var(--tertiary)); }
-  .txt { display: flex; flex-direction: column; min-width: 0; margin-right: 14px; }
-  .nm { display: flex; align-items: center; gap: 8px; min-width: 0; height: 22px; overflow: hidden; } /* 22: a PR chip fits */
-  .nm .leaf { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 13.5px; font-weight: 600; letter-spacing: -0.012em; white-space: nowrap; text-overflow: ellipsis; }
+  .bcard.bcard:active { transform: none; } /* app.css presses every [role=button]: a whole card would visibly shrink */
+  .bcard:focus-visible { outline: 2px solid color-mix(in oklab, var(--lane) 60%, var(--foreground)); outline-offset: 2px; }
+  @media (prefers-color-scheme: dark) { .bcard { --done: oklch(0.89 0.235 150); --off: oklch(0.7 0.19 25); } }
+  .bcard:hover { background: color-mix(in oklab, var(--lane) 8%, transparent); }
+  .row.selected .bcard:not(.head) { background: color-mix(in oklab, var(--lane) 11%, transparent); }
+  .txt { display: flex; flex-direction: column; min-width: 0; }
+  /* The name leads: bigger and heavier than anything else on the row. */
+  .nm { display: flex; align-items: center; gap: 8px; min-width: 0; height: 24px; overflow: hidden; } /* 24: a PR chip fits */
+  .nm .leaf { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 15.5px; font-weight: 680; letter-spacing: -0.022em; white-space: nowrap; text-overflow: ellipsis; }
   /* The folder gives way first: it only takes what the name leaves. */
   .nm .dir { flex: 0 100 auto; min-width: 0; overflow: hidden; font-size: 11px; color: var(--muted-foreground); white-space: nowrap; text-overflow: ellipsis; }
   .sub1 { overflow: hidden; font-size: 12px; line-height: 16px; color: var(--muted-foreground); white-space: nowrap; text-overflow: ellipsis; }
-  /* Up to 3 lines, their height always reserved. */
-  .ticks { display: flex; flex-direction: column; height: 36px; margin-top: 4px; white-space: nowrap; }
-  .tick { display: flex; align-items: center; gap: 5px; font-size: 11px; line-height: 12px; }
+  /* Where it is, one line of 18px (the chain's tick, Unsynced, Check out side by side, the dry run's result gives way
+     first), then "N commits" 9px below: the card's fixed height holds exactly these. */
+  .ticks { display: flex; gap: 18px; min-width: 0; height: 18px; margin-top: 8px; overflow: hidden; white-space: nowrap; }
+  .tick { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; height: 18px; font-size: 13px; }
+  .commits { margin-top: 9px; }
+  .stack { flex: none; }
+  .commits .go :global(.arw) { opacity: 0.6; transform: none; } /* here the arrow is part of the label: it only slides */
+  .commits .go:is(:hover:not(:disabled), :focus-visible) :global(.arw) { opacity: 0.9; transform: translateX(2px); }
+  .tl { display: flex; flex: none; align-items: center; gap: 6px; }
   .tick.done { color: var(--foreground); }
   .tick:not(.done), .muted { color: var(--muted-foreground); }
-  .mk { flex: none; width: 10px; height: 10px; }
+  .mk { flex: none; width: 13px; height: 13px; }
   .mk.done path { stroke: var(--done); }
   .mk.todo path { stroke: var(--tertiary); }
   .mk.off path { stroke: var(--off); }
-  /* Next step: a 16px result line always reserved above the button, so the row never jumps. */
-  .next { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 0; }
-  .note { display: flex; align-items: center; height: 16px; font-size: 11.5px; white-space: nowrap; }
-  .main { display: flex; align-items: center; gap: 8px; }
-  /* Translucent wash, a step stronger than Focus/⋯: the foreground at 12% (white on dark, black on light). */
-  .pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 14px; border-radius: 12px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
-    color: var(--foreground); background: color-mix(in oklab, var(--foreground) 12%, transparent); }
-  .pill :global(svg) { opacity: 0.75; }
-  .pill:hover:not(:disabled) { background: color-mix(in oklab, var(--foreground) 20%, transparent); }
-  .pill.quiet { font-weight: 500; background: color-mix(in oklab, var(--foreground) 6%, transparent); }
-  .pill.quiet:hover:not(:disabled) { background: color-mix(in oklab, var(--foreground) 12%, transparent); }
-  .pill:disabled { color: var(--tertiary); background: color-mix(in oklab, var(--foreground) 5%, transparent); cursor: not-allowed; }
-  .pill.busy { gap: 7px; font-weight: 500; color: var(--muted-foreground); background: transparent; cursor: default; }
-  /* Focus / ⋯: same wash and radius, square, weaker at rest; bottom-aligned with the button (past its result line). */
-  .icons { display: flex; gap: 6px; margin-top: 19px; }
-  .qicon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 12px; color: var(--muted-foreground); background: color-mix(in oklab, var(--foreground) 6%, transparent); }
-  .qicon:hover { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 12%, transparent); }
-  .bcard:not(.head) .qicon { opacity: 0; }
-  .bcard:not(.head):is(:hover, :focus-within) .qicon { opacity: 1; }
-  @media (hover: none) { .bcard:not(.head) .qicon { opacity: 1; } }
-  .pill:focus-visible, .qicon:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+  /* The dry run's result: gives way (ellipsis) before the button does. */
+  .note { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; font-size: 12.5px; color: var(--foreground); text-overflow: ellipsis; }
+  /* A tick that does its step (and "N commits"): plain text at rest; on hover the text firms up (a hairline text-shadow
+     of itself, ~500 to ~650 without reflowing) and an arrow slides in. No fill. The box overhangs its line (22px,
+     negative margins) so the keyboard's focus ring has room while the text stays aligned with the plain lines. */
+  .go { height: 22px; margin: -2px -8px; padding: 0 8px; border-radius: 999px; font: inherit; color: inherit; }
+  .go :global(.arw) { flex: none; opacity: 0; transform: translateX(-3px); }
+  .go:hover:not(:disabled) { text-shadow: 0 0 0.65px currentColor, 0 0 0.65px currentColor; }
+  .go:is(:hover:not(:disabled), :focus-visible) :global(.arw) { opacity: 0.8; transform: none; }
+  .go:disabled { color: var(--tertiary); cursor: not-allowed; }
+  .busy { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); }
+  .go:focus-visible { outline: 2px solid color-mix(in oklab, var(--lane) 60%, var(--foreground)); outline-offset: 1px; }
   @media (prefers-reduced-motion: no-preference) {
-    .bcard { transition: background-color 0.2s var(--ease); }
-    .pill, .qicon { transition: background-color 0.2s var(--ease), color 0.2s var(--ease), opacity 0.15s var(--ease), transform 0.2s var(--ease); }
-    .pill:active:not(:disabled, .busy), .qicon:active { transform: scale(0.96); }
-    .pill :global(.spin) { animation: spin 0.8s linear infinite; }
+    .bcard { transition: background-color 0.2s var(--ease), box-shadow 0.2s var(--ease); }
+    .go { transition: text-shadow 0.2s var(--ease); }
+    .go :global(.arw) { transition: opacity 0.2s var(--ease), transform 0.2s var(--ease); }
+    .busy :global(.spin) { animation: spin 0.8s linear infinite; }
   }
   @keyframes spin { to { transform: rotate(360deg); } }
-  /* Checked out: the whole row in neon, everything on it in dark ink; washes turn black. */
-  .bcard.head { --ink2: color-mix(in oklab, var(--neon-ink) 78%, var(--neon)); --ink3: color-mix(in oklab, var(--neon-ink) 55%, var(--neon));
-    color: var(--neon-ink); background: var(--neon); border-radius: 10px; box-shadow: none; }
-  .bcard.head:hover { background: color-mix(in oklab, var(--neon) 92%, black); }
-  .bcard.head .lane { background: var(--neon-ink); }
-  .bcard.head :is(.nm .dir, .sub1, .tick:not(.done), .muted) { color: var(--ink2); }
-  .bcard.head .tick.done { color: var(--neon-ink); }
-  .bcard.head .mk.done path { stroke: var(--neon-ink); }
-  .bcard.head .mk.todo path { stroke: var(--ink3); }
-  .bcard.head .mk.off path { stroke: oklch(0.42 0.17 25); }
-  .bcard.head .pill { color: var(--neon-ink); background: rgb(0 0 0 / 0.12); }
-  .bcard.head .pill:hover:not(:disabled) { background: rgb(0 0 0 / 0.2); }
-  .bcard.head .pill.quiet { background: rgb(0 0 0 / 0.06); }
-  .bcard.head .pill:disabled { color: var(--ink3); background: rgb(0 0 0 / 0.05); }
-  .bcard.head .pill.busy { color: var(--neon-ink); background: transparent; }
-  .bcard.head .qicon { color: var(--neon-ink); background: rgb(0 0 0 / 0.06); }
-  .bcard.head .qicon:hover { background: rgb(0 0 0 / 0.12); }
-  .bcard.head :focus-visible { outline-color: var(--neon-ink); }
-  .bcard.head ::selection { color: var(--neon); background: var(--neon-ink); }
+  /* Checked out: it has to read at a glance, by difference with the others' 4.5% wash. A diagonal wash of its lane (rich
+     top-left, softer bottom-right), the only card with a ring (1.5px), a lifted shadow and a faint 4px halo of its lane, a
+     4px accent bar inside its leading edge. The name in the theme's strongest ink, the secondary text and dim marks tinted
+     from the lane and lighter (grey would sink on the wash: ≥4.5:1 and ≥3:1 kept). */
+  .bcard.head { --muted-foreground: color-mix(in oklab, var(--foreground) 80%, var(--lane)); --tertiary: color-mix(in oklab, var(--foreground) 58%, var(--lane));
+    padding-left: 22px;
+    background: linear-gradient(135deg, color-mix(in oklab, var(--lane) 40%, transparent), color-mix(in oklab, var(--lane) 26%, transparent));
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--lane) 70%, transparent), 0 0 0 4px color-mix(in oklab, var(--lane) 10%, transparent),
+      0 8px 28px -10px color-mix(in oklab, var(--lane) 70%, transparent); }
+  .bcard.head:hover { background: linear-gradient(135deg, color-mix(in oklab, var(--lane) 44%, transparent), color-mix(in oklab, var(--lane) 30%, transparent)); }
+  .bcard.head::before { content: ""; position: absolute; top: 14px; bottom: 14px; left: 8px; width: 4px; border-radius: 999px; pointer-events: none;
+    background: linear-gradient(to bottom, var(--lane), color-mix(in oklab, var(--lane) 75%, transparent));
+    box-shadow: 2px 0 10px -1px color-mix(in oklab, var(--lane) 55%, transparent); }
+  .bcard.head .nm .leaf { font-weight: 720; color: oklch(0.12 0 0); }
+  @media (prefers-color-scheme: dark) { .bcard.head .nm .leaf { color: oklch(1 0 0); } }
+  /* "Checked out": a status, not a control, alone at the top right (centered on the name's line). Solid lane, near-black
+     ink (the lanes are bright in both themes). A dot whose ring breathes out every 2s (still when motion is reduced). */
+  .here { display: inline-flex; flex: none; align-items: center; gap: 7px; height: 22px; margin-top: 1px; padding: 0 10px 0 9px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 600; color: oklch(0.16 0 0); background: var(--lane); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.3); }
+  .pulse { position: relative; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  @media (prefers-reduced-motion: no-preference) {
+    .pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; animation: pulse 2s var(--ease) infinite; }
+  }
+  /* In the base already: the line's glyph and words in main's blue (mixed with the ink so it reads on any wash). */
+  .into { font-weight: 600; color: color-mix(in oklab, var(--main) 70%, var(--foreground)); }
+  .tl :global(.into-mk) { flex: none; color: var(--main); }
+  /* Past the base: QA amber, prod green (as the mock), each mixed with the ink so the words hold 4.5:1 on any wash. */
+  .bcard { --qa: oklch(0.68 0.15 70); --prod: oklch(0.55 0.15 150); }
+  @media (prefers-color-scheme: dark) { .bcard { --qa: oklch(0.83 0.16 78); --prod: oklch(0.86 0.21 150); } }
+  .stage { font-weight: 600; }
+  .ico { flex: none; }
+  .t-qa { color: color-mix(in oklab, var(--qa) 70%, oklch(0.2 0.05 60)); }
+  .t-prod { color: color-mix(in oklab, var(--prod) 80%, var(--foreground)); }
+  @media (prefers-color-scheme: dark) {
+    .t-qa { color: color-mix(in oklab, var(--qa) 72%, var(--foreground)); }
+    .t-prod { color: color-mix(in oklab, var(--prod) 72%, var(--foreground)); }
+  }
+  @keyframes pulse { from { transform: scale(1); opacity: 0.4; } 70%, to { transform: scale(2.6); opacity: 0; } }
   :global(.branch-menu) { padding: 10px; border-radius: 14px; } /* BranchActions sets its own width */
   .skel { display: inline-block; width: 34px; height: 9px; border-radius: 999px; background: oklch(0.5 0 0 / 0.16); animation: skel 1.2s ease-in-out infinite; }
   @keyframes skel { 50% { opacity: 0.45; } }
@@ -610,5 +710,6 @@
   .row.stash { background: color-mix(in oklab, oklch(0.8 0.15 75) 7%, transparent); }
   .row:hover { background: color-mix(in oklab, var(--quinary) 50%, transparent); }
   .row.selected { background: var(--quinary); } /* faint tint instead of the strong system blue */
+  .row.cards, .row.cards:hover, .row.cards.selected { background: transparent; } /* a card row: its card shows hover and selection */
   :global(.dialog-panel) { padding: 10px; border-radius: 12px; }
 </style>

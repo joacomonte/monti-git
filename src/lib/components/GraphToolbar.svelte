@@ -14,7 +14,7 @@
   const narrowed = $derived(model.focus != null || model.historyPath != null);
 </script>
 
-<div class="toolbar flex h-[58px] shrink-0 items-center gap-1 overflow-x-auto border-b px-3" id="toolbar">
+<div class="toolbar flex h-[58px] shrink-0 items-center gap-1 overflow-x-auto px-3" id="toolbar">
   <!-- Three labeled groups: what branches are compared against, how the graph shows them, which ones it shows. -->
   <div class="group"><span class="glabel">Environments</span><div class="controls"><EnvironmentsPicker {model} /></div></div>
   <div class="group">

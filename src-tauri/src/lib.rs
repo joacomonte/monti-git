@@ -10,6 +10,7 @@ mod diff;
 mod editors;
 mod git;
 mod github;
+mod gitops;
 mod graph;
 mod history;
 mod library;
@@ -136,6 +137,12 @@ fn blame(repo: String, path: String, rev: Option<String>) -> Result<blame::Blame
 #[tauri::command(async)]
 fn branch_status(repo: String, refs: Vec<String>, base: String, targets: Vec<String>) -> Vec<branches::Status> {
     branches::status(Path::new(&repo), &refs, &base, &targets)
+}
+
+/// Where branches already in the base are deployed, from a sibling GitOps repo's pins (nothing without one).
+#[tauri::command(async)]
+fn gitops_status(repo: String, refs: Vec<String>, base: String) -> Vec<gitops::Deployed> {
+    gitops::status(Path::new(&repo), &refs, &base)
 }
 
 /// Filters, fast pass: every branch (yours only with `only_mine`) and, per target, the ones already in it by history.
@@ -404,7 +411,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_repos, is_repo, open_file, list_editors,
-            load_history, load_changes, load_diff, commit_info, blame, branch_status, merged_into, branch_tip, last_commit_message, rewrites_pushed,
+            load_history, load_changes, load_diff, commit_info, blame, branch_status, gitops_status, merged_into, branch_tip, last_commit_message, rewrites_pushed,
             changed_file_count, git_logs, github_status, open_url,
             search_commits, search_code, search_lines, commit_places,
             sync, checkout, pull, delete_branch, deletion, update_branch, update_advice, base_status, start_feature, move_branch, push, pull_and_push,

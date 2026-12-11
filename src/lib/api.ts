@@ -26,7 +26,8 @@ export type Row = {
   before: Lane[];
   after: Lane[];
   isCurrent: boolean;
-  parents: number[]; // same ids as Lane targets
+  parents: number[]; // same ids as Lane targets; then the branch tips squashed or rebased into it, linked like merged parents
+  landed: boolean; // a squash or rebase merge landed here: a hollow ring on the base's line
 };
 
 /** What the graph shows (history::Query in src-tauri/src/history.rs). */
@@ -79,6 +80,9 @@ export type Deploy = {
   done: number; total: number;
 };
 /** What GitHub knows about a repo's branches (github.rs): pull requests by branch name, and deploy runs. */
+/** A branch's deploys: per environment running an app it touched, [env, apps with it deployed, apps it touched, the
+ *  apps without it yet]. */
+export type GitopsDeploy = { ref: string; envs: [string, number, number, string[]][] };
 export type GithubStatus = { pullRequests: Record<string, PullRequest>; deploys: Deploy[] };
 
 /** "Edit commits": one of the branch's own commits, oldest first; `pushed`: on a server branch. */
@@ -209,6 +213,8 @@ export const api = {
   lastCommitMessage: (repo: string) => invoke<string>("last_commit_message", { repo }),
   /** Whether amending or squashing would change commits already on the server (then it force-pushes). */
   rewritesPushed: (repo: string, kind: CommitKind) => invoke<boolean>("rewrites_pushed", { repo, kind }),
+  /** Where branches already in the base are deployed, from a sibling GitOps repo's pins (none: an empty list). */
+  gitopsStatus: (repo: string, refs: string[], base: string) => invoke<GitopsDeploy[]>("gitops_status", { repo, refs, base }),
   githubStatus: (repo: string) => invoke<GithubStatus>("github_status", { repo }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   changedFileCount: (repo: string) => invoke<number>("changed_file_count", { repo }),

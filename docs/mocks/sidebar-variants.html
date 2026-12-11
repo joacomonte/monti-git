@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidebar · 6 variantes</title>
+<style>
+  /* Tokens copied from src/app.css (light + dark), switched by [data-theme] instead of the OS. */
+  :root {
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.2 0 0);
+    --card: oklch(0.985 0 0);
+    --popover: oklch(1 0 0);
+    --primary: oklch(0.6 0.2 255);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.96 0 0);
+    --muted-foreground: oklch(0.5 0 0);
+    --accent: oklch(0.95 0 0);
+    --border: oklch(0.91 0 0);
+    --sidebar: oklch(0.965 0 0);
+    --tertiary: oklch(0.56 0 0);
+    --quinary: oklch(0.5 0 0 / 0.07);
+    --glow-a: oklch(0.9 0.05 255 / 0.55);
+    --glow-b: oklch(0.92 0.045 320 / 0.45);
+    --grain: 0.035;
+    --lane-a: oklch(0.5 0.14 255);
+    --lane-b: oklch(0.5 0.14 320);
+    --lanes: 0.06;
+    /* Mock-only helpers. */
+    --hover: oklch(0.5 0 0 / 0.08);
+    --sel: oklch(0.6 0.2 255 / 0.13);
+    --sel-fg: oklch(0.45 0.19 255);
+    --surface: oklch(1 0 0 / 0.72);
+    --surface-solid: oklch(0.99 0 0);
+    --shadow: 0 1px 2px oklch(0.3 0 0 / 0.08), 0 8px 24px -8px oklch(0.3 0 0 / 0.18);
+    --mono-l: 0.93; --mono-c: 0.06; --mono-fl: 0.42; --mono-fc: 0.13;
+    --amber: oklch(0.62 0.15 70);
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  [data-theme="dark"] {
+    --background: oklch(0.2 0 0);
+    --foreground: oklch(0.95 0 0);
+    --card: oklch(0.23 0 0);
+    --popover: oklch(0.25 0 0);
+    --primary: oklch(0.65 0.19 255);
+    --secondary: oklch(0.28 0 0);
+    --muted-foreground: oklch(0.7 0 0);
+    --accent: oklch(0.3 0 0);
+    --border: oklch(1 0 0 / 10%);
+    --sidebar: oklch(0.17 0 0);
+    --tertiary: oklch(0.6 0 0);
+    --quinary: oklch(1 0 0 / 0.08);
+    --glow-a: oklch(0.32 0.07 255 / 0.55);
+    --glow-b: oklch(0.3 0.06 320 / 0.4);
+    --grain: 0.045;
+    --lane-a: oklch(0.82 0.09 255);
+    --lane-b: oklch(0.82 0.09 320);
+    --lanes: 0.05;
+    --hover: oklch(1 0 0 / 0.06);
+    --sel: oklch(0.65 0.19 255 / 0.2);
+    --sel-fg: oklch(0.85 0.1 255);
+    --surface: oklch(0.22 0 0 / 0.62);
+    --surface-solid: oklch(0.24 0 0);
+    --shadow: 0 1px 2px oklch(0 0 0 / 0.4), 0 10px 30px -10px oklch(0 0 0 / 0.6);
+    --mono-l: 0.36; --mono-c: 0.08; --mono-fl: 0.9; --mono-fc: 0.08;
+    --amber: oklch(0.8 0.13 75);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--background); color: var(--foreground); font: 13px/1.35 var(--font-sans); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+  ::selection { background: color-mix(in oklab, var(--primary) 35%, transparent); }
+  :focus { outline: none; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 7px; }
+  * { scrollbar-width: thin; scrollbar-color: oklch(0.5 0 0 / 0.3) transparent; }
+  svg.i { display: block; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .num { font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: no-preference) {
+    button { transition: background-color .18s var(--ease), color .18s var(--ease), box-shadow .18s var(--ease), opacity .18s var(--ease), transform .18s var(--ease); }
+    .press:active { transform: scale(0.96); }
+  }
+
+  /* ---------- Page chrome around the mocks ---------- */
+  .page { max-width: 1260px; margin: 0 auto; padding: 22px 28px 56px; }
+  .top { display: flex; align-items: center; gap: 16px; }
+  .top h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+  .top .sp { flex: 1; }
+  .lead { margin-top: 4px; max-width: 80ch; color: var(--muted-foreground); }
+  .seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--quinary); }
+  .seg button { height: 28px; padding: 0 12px; border-radius: 7px; font-size: 12.5px; font-weight: 600; color: var(--muted-foreground); }
+  .seg button:hover { color: var(--foreground); }
+  .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { color: var(--foreground); background: var(--surface-solid); box-shadow: 0 1px 2px oklch(0 0 0 / 0.2); }
+  .tabs { margin: 16px 0 12px; width: max-content; }
+  .tabs b { color: var(--primary); margin-right: 5px; font-weight: 700; }
+  .meta { display: flex; gap: 22px; align-items: flex-start; margin-bottom: 12px; }
+  .meta .why { flex: 1; max-width: 78ch; }
+  .meta .why strong { font-size: 14px; display: block; margin-bottom: 2px; }
+  .meta .why p { color: var(--muted-foreground); }
+  .meta .why p.data { margin-top: 6px; color: var(--foreground); }
+  .meta .why p.data span { color: var(--muted-foreground); }
+  .legend { display: grid; grid-template-columns: auto auto; gap: 5px 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--quinary); font-size: 11.5px; color: var(--muted-foreground); }
+  .legend > span:nth-child(odd) { justify-self: center; }
+  .chk { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
+
+  /* ---------- Shared status vocabulary (same meaning in every variant) ---------- */
+  .dot { width: 7px; height: 7px; border-radius: 99px; flex-shrink: 0; }
+  .dot.seen { background: transparent; box-shadow: inset 0 0 0 1.5px var(--tertiary); }
+  .dot.new { background: var(--primary); box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 25%, transparent); }
+  .cnt { display: inline-flex; align-items: center; gap: 1px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+  .cnt.down { color: var(--primary); }
+  .cnt svg { stroke-width: 2.2; }
+  .mono { display: grid; place-items: center; flex-shrink: 0; font-weight: 700; letter-spacing: -0.02em;
+    background: oklch(var(--mono-l) var(--mono-c) var(--h)); color: oklch(var(--mono-fl) var(--mono-fc) var(--h)); }
+  .kbd { font: 600 10.5px var(--font-sans); color: var(--tertiary); padding: 1px 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--border); }
+  .switch { position: relative; width: 26px; height: 16px; border-radius: 99px; background: oklch(0.5 0 0 / 0.3); flex-shrink: 0; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 99px; background: white; box-shadow: 0 1px 2px oklch(0 0 0 / 0.3); transition: transform .2s var(--ease); }
+  [aria-pressed="true"] > .switch, .switch[aria-pressed="true"] { background: var(--primary); }
+  [aria-pressed="true"] > .switch::after, .switch[aria-pressed="true"]::after { transform: translateX(10px); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinning svg { animation: spin .9s linear infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 45%, transparent); } 100% { box-shadow: 0 0 0 6px transparent; } }
+  .news-dot { width: 6px; height: 6px; border-radius: 99px; background: var(--primary); animation: pulse 2s ease-out infinite; flex-shrink: 0; }
+
+  /* ---------- Window + real app background (app.css html / ::before / ::after, scoped to the window) ---------- */
+  .win { position: relative; display: flex; height: 760px; border-radius: 12px; overflow: hidden; isolation: isolate;
+    background: radial-gradient(60% 55% at 0% 0%, var(--glow-a), transparent 70%), radial-gradient(55% 60% at 100% 100%, var(--glow-b), transparent 70%), var(--background);
+    box-shadow: 0 0 0 1px var(--border), 0 30px 60px -20px oklch(0 0 0 / 0.45); }
+  .win::before { content: ""; position: absolute; inset: -40px; z-index: -1; pointer-events: none; opacity: var(--lanes);
+    background: linear-gradient(160deg, var(--lane-a), var(--lane-b)); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='1000'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='.18' stop-color='%23fff'/%3E%3Cstop offset='.82' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url%28%23f%29' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M1180 0V400C1180 500 1260 540 1260 640V1000'/%3E%3Cpath d='M1180 150C1180 230 1330 240 1330 320V560C1330 640 1260 650 1260 730'/%3E%3Cpath d='M1470 0V360C1470 450 1330 470 1330 550'/%3E%3Cpath d='M200 1000V800C200 720 320 700 320 620V520'/%3E%3Cpath d='M200 900C200 840 90 820 90 760V620'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Ccircle cx='1180' cy='300' r='3.5'/%3E%3Ccircle cx='1260' cy='730' r='3.5'/%3E%3Ccircle cx='1470' cy='220' r='3.5'/%3E%3Ccircle cx='200' cy='960' r='3.5'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.4'%3E%3Ccircle cx='1330' cy='420' r='4.5'/%3E%3Ccircle cx='320' cy='516' r='4.5'/%3E%3Ccircle cx='90' cy='616' r='4.5'/%3E%3C/g%3E%3C/svg%3E") center / cover no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='1000'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='.18' stop-color='%23fff'/%3E%3Cstop offset='.82' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url%28%23f%29' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M1180 0V400C1180 500 1260 540 1260 640V1000'/%3E%3Cpath d='M1180 150C1180 230 1330 240 1330 320V560C1330 640 1260 650 1260 730'/%3E%3Cpath d='M1470 0V360C1470 450 1330 470 1330 550'/%3E%3Cpath d='M200 1000V800C200 720 320 700 320 620V520'/%3E%3Cpath d='M200 900C200 840 90 820 90 760V620'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Ccircle cx='1180' cy='300' r='3.5'/%3E%3Ccircle cx='1260' cy='730' r='3.5'/%3E%3Ccircle cx='1470' cy='220' r='3.5'/%3E%3Ccircle cx='200' cy='960' r='3.5'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.4'%3E%3Ccircle cx='1330' cy='420' r='4.5'/%3E%3Ccircle cx='320' cy='516' r='4.5'/%3E%3Ccircle cx='90' cy='616' r='4.5'/%3E%3C/g%3E%3C/svg%3E") center / cover no-repeat; }
+  .win::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--grain);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .lights { display: flex; gap: 8px; }
+  .lights i { width: 12px; height: 12px; border-radius: 99px; background: #ff5f57; box-shadow: inset 0 0 0 0.5px oklch(0 0 0 / 0.2); }
+  .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+  .sb { flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; }
+
+  /* ---------- Main view fragment (shared) ---------- */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .main .bar { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 22px; }
+  .main .bar h2 { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .chipb { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 99px; background: var(--quinary); font: 500 12px var(--font-mono); color: var(--muted-foreground); }
+  .main .tool { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted-foreground); }
+  .main .tool:hover { color: var(--foreground); background: var(--hover); }
+  .cards { padding: 6px 22px 22px; display: grid; gap: 10px; overflow: hidden; }
+  .card { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 13px 15px; border-radius: 12px; background: color-mix(in oklab, var(--card) 80%, transparent); box-shadow: 0 0 0 1px var(--border), 0 1px 2px oklch(0 0 0 / 0.06); }
+  .card .bn { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; }
+  .card .msg { color: var(--muted-foreground); grid-column: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .who { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; align-items: center; gap: 10px; color: var(--tertiary); font-size: 12px; }
+  .badge { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 99px; background: var(--quinary); color: var(--muted-foreground); }
+  .badge.blue { background: var(--sel); color: var(--sel-fg); }
+  .main .sub { padding: 4px 22px 8px; color: var(--tertiary); font-size: 11.5px; font-weight: 600; }
+
+  /* ======================= V1 · Denso ======================= */
+  .v1 .sb { width: 236px; border-right: 1px solid var(--border); background: color-mix(in oklab, var(--sidebar) 35%, transparent); }
+  .v1 .tb { height: 38px; display: flex; align-items: center; padding: 0 8px 0 14px; gap: 8px; }
+  .v1 .tb .sp { flex: 1; }
+  .v1 .ib { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--muted-foreground); }
+  .v1 .ib:hover { background: var(--hover); color: var(--foreground); }
+  .v1 .search { display: flex; align-items: center; gap: 7px; margin: 2px 8px 6px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--quinary); color: var(--tertiary); width: calc(100% - 16px); }
+  .v1 .search:hover { background: var(--hover); color: var(--muted-foreground); }
+  .v1 .search span { flex: 1; }
+  .v1 .sync { display: flex; align-items: center; gap: 2px; margin: 0 8px 4px; }
+  .v1 .sync .pull { flex: 1; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 7px; }
+  .v1 .sync .pull:hover { background: var(--hover); }
+  .v1 .sync .pull b { font-weight: 600; }
+  .v1 .sync .pull small { color: var(--tertiary); font-size: 11.5px; margin-left: auto; }
+  .v1 .sync .auto { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border-radius: 7px; font-size: 11px; color: var(--tertiary); font-weight: 600; }
+  .v1 .sync .auto:hover { background: var(--hover); }
+  .v1 .sh { display: flex; align-items: center; height: 26px; margin-top: 10px; padding: 0 8px 0 16px; font-size: 11px; font-weight: 600; color: var(--tertiary); }
+  .v1 .sh .sp { flex: 1; }
+  .v1 .sh .ib { width: 22px; height: 22px; }
+  .v1 .row { display: flex; align-items: center; gap: 8px; width: calc(100% - 12px); margin: 0 6px; height: 28px; padding: 0 8px 0 6px; border-radius: 7px; font-size: 13px; }
+  .v1 .row:hover, .v1 .row.is-hover { background: var(--hover); }
+  .v1 .row[aria-current="true"] { background: var(--sel); }
+  .v1 .row[aria-current="true"] .nm { color: var(--sel-fg); font-weight: 600; }
+  .v1 .row.is-focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .v1 .row .mono { width: 18px; height: 18px; border-radius: 5px; font-size: 10px; }
+  .v1 .row .nm { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v1 .row .br { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 3px; color: var(--tertiary); font: 11px var(--font-mono); white-space: nowrap; overflow: hidden; }
+  .v1 .row .br span { overflow: hidden; text-overflow: ellipsis; }
+  .v1 .row .st { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
+  .v1 .foot { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--border); }
+  .v1 .foot .wn { flex: 1; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 7px; font-size: 12px; }
+  .v1 .foot .wn:hover { background: var(--hover); }
+  .v1 .foot .wn small { color: var(--tertiary); }
+
+  /* ======================= V2 · Flotante (Arc) ======================= */
+  .v2 { padding: 8px 0 8px 8px; }
+  .v2 .sb { width: 248px; border-radius: 14px; background: var(--surface); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: var(--shadow), inset 0 0 0 1px var(--border); }
+  .v2 .tb { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; }
+  .v2 .tb .sp { flex: 1; }
+  .v2 .ib { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--muted-foreground); }
+  .v2 .ib:hover { background: var(--hover); color: var(--foreground); }
+  .v2 .omni { display: flex; align-items: center; gap: 8px; margin: 0 10px 10px; height: 34px; padding: 0 10px; border-radius: 10px; background: var(--quinary); color: var(--tertiary); width: calc(100% - 20px); }
+  .v2 .omni:hover { background: var(--hover); }
+  .v2 .omni span { flex: 1; }
+  .v2 .pins { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 10px; }
+  .v2 .pin { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 11px; background: var(--quinary); position: relative; min-width: 0; }
+  .v2 .pin:hover, .v2 .pin.is-hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--border); }
+  .v2 .pin[aria-current="true"] { background: var(--surface-solid); box-shadow: var(--shadow); }
+  .v2 .pin .mono { width: 24px; height: 24px; border-radius: 7px; font-size: 12px; }
+  .v2 .pin .nm { font-size: 12px; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2 .pin .st { position: absolute; top: 10px; right: 10px; display: flex; gap: 5px; align-items: center; }
+  .v2 .div { height: 1px; margin: 12px 16px 6px; background: var(--border); }
+  .v2 .sh { display: flex; align-items: center; height: 24px; padding: 0 10px 0 18px; font-size: 11px; font-weight: 600; color: var(--tertiary); }
+  .v2 .sh .sp { flex: 1; }
+  .v2 .sh .ib { width: 22px; height: 22px; }
+  .v2 .row { display: flex; align-items: center; gap: 9px; width: calc(100% - 16px); margin: 1px 8px; height: 30px; padding: 0 8px; border-radius: 9px; font-size: 13px; }
+  .v2 .row:hover, .v2 .row.is-hover { background: var(--hover); }
+  .v2 .row[aria-current="true"] { background: var(--surface-solid); box-shadow: var(--shadow); font-weight: 600; }
+  .v2 .row.is-focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .v2 .row .mono { width: 16px; height: 16px; border-radius: 99px; font-size: 9px; }
+  .v2 .row .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2 .row .st { display: flex; align-items: center; gap: 6px; }
+  .v2 .newrow { display: flex; align-items: center; gap: 9px; width: calc(100% - 16px); margin: 2px 8px 8px; height: 30px; padding: 0 8px; border-radius: 9px; color: var(--tertiary); }
+  .v2 .newrow:hover { background: var(--hover); color: var(--foreground); }
+  .v2 .dock { margin: 6px 8px 8px; padding: 4px; border-radius: 12px; background: var(--quinary); display: flex; flex-direction: column; gap: 2px; }
+  .v2 .dock .line { display: flex; align-items: center; gap: 4px; }
+  .v2 .dock .pull { flex: 1; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 9px; border-radius: 9px; }
+  .v2 .dock .pull:hover { background: var(--hover); }
+  .v2 .dock .pull b { font-weight: 600; font-size: 12.5px; }
+  .v2 .dock .pull small { display: block; white-space: nowrap; font-size: 10.5px; color: var(--tertiary); }
+  .v2 .dock .auto { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 9px; font-size: 11px; font-weight: 600; color: var(--tertiary); }
+  .v2 .dock .auto:hover { background: var(--hover); }
+  .v2 .dock .wn { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 9px; border-radius: 9px; font-size: 12px; color: var(--muted-foreground); }
+  .v2 .dock .wn:hover { background: var(--hover); color: var(--foreground); }
+  .v2 .dock .wn small { margin-left: auto; color: var(--tertiary); font-size: 11px; }
+
+  /* ======================= V3 · Rail + panel ======================= */
+  .v3 .sb { flex-direction: row; }
+  .v3 .rail { width: 60px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0 10px; border-right: 1px solid var(--border); background: color-mix(in oklab, var(--sidebar) 55%, transparent); }
+  .v3 .rail .lights { flex-direction: column; gap: 6px; padding: 8px 0 10px; }
+  .v3 .rt { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; color: var(--muted-foreground); }
+  .v3 .rt:hover, .v3 .rt.is-hover { background: var(--hover); color: var(--foreground); }
+  .v3 .rt .mono { width: 34px; height: 34px; border-radius: 10px; font-size: 13px; transition: border-radius .2s var(--ease); }
+  .v3 .rt:hover .mono { border-radius: 13px; }
+  .v3 .rt[aria-current="true"] .mono { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--primary); }
+  .v3 .rt .bdg { position: absolute; top: -2px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--primary); color: white; font-size: 10px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--background); }
+  .v3 .rt .bdg.seen { background: var(--tertiary); }
+  .v3 .rsep { width: 24px; height: 1px; background: var(--border); margin: 4px 0; }
+  .v3 .rail .sp { flex: 1; }
+  .v3 .panel { width: 208px; display: flex; flex-direction: column; min-height: 0; background: color-mix(in oklab, var(--sidebar) 30%, transparent); border-right: 1px solid var(--border); overflow: hidden; transition: width .28s var(--ease), opacity .2s var(--ease); }
+  .v3.collapsed .panel { width: 0; opacity: 0; border-right-width: 0; }
+  .v3 .ph { height: 46px; display: flex; align-items: center; gap: 6px; padding: 8px 8px 0 14px; flex-shrink: 0; }
+  .v3 .ph strong { font-size: 13px; flex: 1; white-space: nowrap; }
+  .v3 .ib { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--muted-foreground); flex-shrink: 0; }
+  .v3 .ib:hover { background: var(--hover); color: var(--foreground); }
+  .v3 .filters { display: flex; gap: 3px; padding: 6px 8px 8px; flex-shrink: 0; }
+  .v3 .flt { height: 24px; padding: 0 7px; border-radius: 99px; font-size: 11.5px; font-weight: 600; color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); white-space: nowrap; }
+  .v3 .flt:hover { color: var(--foreground); background: var(--hover); }
+  .v3 .flt[aria-pressed="true"] { background: var(--foreground); color: var(--background); box-shadow: none; }
+  .v3 .flt .num { opacity: .65; margin-left: 3px; }
+  .v3 .row { display: flex; align-items: center; gap: 8px; width: calc(100% - 12px); margin: 0 6px; height: 27px; padding: 0 8px; border-radius: 7px; font-size: 13px; white-space: nowrap; }
+  .v3 .row:hover, .v3 .row.is-hover { background: var(--hover); }
+  .v3 .row[aria-current="true"] { background: var(--sel); color: var(--sel-fg); font-weight: 600; }
+  .v3 .row.is-focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .v3 .row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .v3 .row .st { display: flex; align-items: center; gap: 6px; }
+  .v3 .pf { padding: 8px 10px 10px; border-top: 1px solid var(--border); flex-shrink: 0; font-size: 11px; color: var(--tertiary); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .v3 .pf .auto { display: flex; align-items: center; gap: 6px; margin-left: auto; font-weight: 600; padding: 4px 6px; border-radius: 6px; }
+  .v3 .pf .auto:hover { background: var(--hover); }
+
+  /* ======================= V4 · Grupos (Things) ======================= */
+  .v4 .sb { width: 250px; background: color-mix(in oklab, var(--sidebar) 45%, transparent); border-right: 1px solid var(--border); }
+  .v4 .tb { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; }
+  .v4 .tb .sp { flex: 1; }
+  .v4 .sbtn { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 7px; color: var(--tertiary); font-size: 12px; }
+  .v4 .sbtn:hover { background: var(--hover); color: var(--foreground); }
+  .v4 .grp { margin-top: 14px; }
+  .v4 .grp:first-child { margin-top: 6px; }
+  .v4 .gh { display: flex; align-items: center; gap: 6px; width: calc(100% - 16px); margin: 0 8px; height: 28px; padding: 0 8px; border-radius: 7px; }
+  .v4 .gh .t { font-size: 13px; font-weight: 700; letter-spacing: -0.005em; }
+  .v4 .gh .c { font-size: 11px; color: var(--tertiary); font-weight: 600; }
+  .v4 .gh .sp { flex: 1; }
+  .v4 button.gh:hover { background: var(--hover); }
+  .v4 .gh .chev { color: var(--tertiary); transition: transform .2s var(--ease); }
+  .v4 .gh[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .v4 .act { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; color: var(--sel-fg); background: var(--sel); }
+  .v4 .act:hover { background: color-mix(in oklab, var(--primary) 30%, transparent); }
+  .v4 .act.spinning { opacity: .8; }
+  .v4 .row { display: flex; align-items: center; gap: 10px; width: calc(100% - 16px); margin: 0 8px; height: 30px; padding: 0 8px 0 10px; border-radius: 8px; font-size: 13px; }
+  .v4 .row:hover, .v4 .row.is-hover { background: var(--hover); }
+  .v4 .row[aria-current="true"] { background: var(--sel); }
+  .v4 .row[aria-current="true"] .nm { font-weight: 600; }
+  .v4 .row.is-focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .v4 .row .cd { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; background: oklch(0.68 0.14 var(--h)); }
+  .v4 .row .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v4 .row .why { font-size: 11.5px; color: var(--tertiary); white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+  .v4 .row.quiet .nm { color: var(--muted-foreground); }
+  .v4 .foot { padding: 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+  .v4 .fr { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; white-space: nowrap; border-radius: 8px; font-size: 12.5px; color: var(--muted-foreground); width: 100%; }
+  .v4 .fr:hover { background: var(--hover); color: var(--foreground); }
+  .v4 .fr small { margin-left: auto; font-size: 11px; color: var(--tertiary); }
+  .v4 .fr2 { display: flex; gap: 2px; }
+  .v4 .fr2 .fr { width: auto; flex: 1; }
+
+  /* ======================= V5 · Dos líneas + actividad (Vercel) ======================= */
+  .v5 .sb { width: 268px; border-right: 1px solid var(--border); background: color-mix(in oklab, var(--background) 55%, transparent); }
+  .v5 .tb { height: 38px; display: flex; align-items: center; padding: 0 14px; }
+  .v5 .tools { display: flex; gap: 6px; padding: 2px 10px 10px; }
+  .v5 .search { flex: 1; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; border-radius: 8px; color: var(--tertiary); box-shadow: inset 0 0 0 1px var(--border); }
+  .v5 .search:hover { color: var(--muted-foreground); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 25%, transparent); }
+  .v5 .search span { flex: 1; }
+  .v5 .sq { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted-foreground); flex-shrink: 0; }
+  .v5 .sq:hover { color: var(--foreground); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 25%, transparent); }
+  .v5 .ws { margin: 0 10px 6px; padding: 10px 10px 10px 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--border); display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: center; }
+  .v5 .ws .l1 { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .v5 .ws .l2 { font-size: 11px; color: var(--tertiary); grid-column: 1; }
+  .v5 .ws .pull { grid-row: 1 / span 2; grid-column: 2; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 7px; background: var(--foreground); color: var(--background); font-size: 12px; font-weight: 600; }
+  .v5 .ws .pull:hover { opacity: .88; }
+  .v5 .ws .auto { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted-foreground); }
+  .v5 .ws .auto .switch { margin-left: auto; }
+  .v5 .sh { display: flex; align-items: center; height: 30px; padding: 0 12px 0 20px; font: 600 10.5px var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--tertiary); }
+  .v5 .sh .sp { flex: 1; }
+  .v5 .sh .ib { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--tertiary); }
+  .v5 .sh .ib:hover { background: var(--hover); color: var(--foreground); }
+  .v5 .row { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; width: calc(100% - 16px); margin: 0 8px; padding: 6px 10px 7px 12px; border-radius: 8px; }
+  .v5 .row:hover, .v5 .row.is-hover { background: var(--hover); }
+  .v5 .row[aria-current="true"] { background: var(--surface-solid); box-shadow: inset 0 0 0 1px var(--border), 0 1px 2px oklch(0 0 0 / 0.08); }
+  .v5 .row.is-focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .v5 .row .nm { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .v5 .row .nm span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v5 .row .l2 { grid-column: 1; display: flex; align-items: center; gap: 4px; min-width: 0; font: 11px var(--font-mono); color: var(--tertiary); white-space: nowrap; }
+  .v5 .row .l2 .b { overflow: hidden; text-overflow: ellipsis; }
+  .v5 .row .rt { grid-column: 2; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .v5 .spark { grid-column: 2; grid-row: 2; display: flex; align-items: flex-end; gap: 2px; height: 12px; justify-self: end; }
+  .v5 .spark i { width: 3px; border-radius: 1px; background: var(--tertiary); opacity: .55; min-height: 1px; }
+  .v5 .spark i.z { opacity: .18; }
+  .v5 .row[aria-current="true"] .spark i:not(.z) { background: var(--primary); opacity: .9; }
+  .v5 .foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; }
+  .v5 .foot .wn { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; margin-left: -8px; border-radius: 7px; color: var(--muted-foreground); }
+  .v5 .foot .wn:hover { color: var(--foreground); background: var(--hover); }
+  .v5 .foot small { margin-left: auto; font: 11px var(--font-mono); color: var(--tertiary); }
+
+  /* ======================= V6 · Lane (propia) ======================= */
+  .v6 .sb { width: 252px; border-right: 1px solid var(--border); background: color-mix(in oklab, var(--sidebar) 40%, transparent); }
+  .v6 .tb { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; }
+  .v6 .tb .sp { flex: 1; }
+  .v6 .ib { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--muted-foreground); }
+  .v6 .ib:hover { background: var(--hover); color: var(--foreground); }
+  .v6 .pinned { display: flex; flex-direction: column; gap: 4px; padding: 2px 10px 10px; }
+  .v6 .chip { flex: none; min-width: 0; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px 0 5px; border-radius: 99px; background: var(--quinary); font-size: 12px; font-weight: 600; }
+  .v6 .chip:hover, .v6 .chip.is-hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--border); }
+  .v6 .chip[aria-current="true"] { background: var(--sel); color: var(--sel-fg); }
+  .v6 .chip .mono { width: 20px; height: 20px; border-radius: 99px; font-size: 10px; }
+  .v6 .chip .cn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v6 .lane { position: relative; padding: 4px 0 12px; }
+  /* The spine: same blue-to-violet as the background lanes, solid here. */
+  .v6 .lane::before { content: ""; position: absolute; left: 24px; top: 18px; bottom: 30px; width: 2px; border-radius: 2px; background: linear-gradient(180deg, var(--lane-a), var(--lane-b)); opacity: .55; }
+  .v6 .now { position: relative; display: flex; align-items: center; gap: 10px; width: calc(100% - 12px); margin: 0 6px 4px; height: 40px; padding: 0 8px 0 11px; border-radius: 9px; }
+  .v6 .now:hover { background: var(--hover); }
+  .v6 .now .node { width: 16px; height: 16px; border-radius: 99px; display: grid; place-items: center; background: var(--background); box-shadow: inset 0 0 0 2px var(--lane-a); color: var(--primary); position: relative; z-index: 1; }
+  .v6 .now .tx { flex: 1; min-width: 0; line-height: 1.2; }
+  .v6 .now b { font-size: 12.5px; font-weight: 600; display: block; }
+  .v6 .now small { white-space: nowrap; font-size: 11px; color: var(--tertiary); }
+  .v6 .now-wrap { display: flex; align-items: center; padding-right: 8px; }
+  .v6 .now-wrap .now { flex: 1; margin-right: 2px; }
+  .v6 .autot { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border-radius: 7px; font-size: 11px; color: var(--tertiary); font-weight: 600; }
+  .v6 .autot:hover { background: var(--hover); }
+  .v6 .tick { position: relative; display: flex; align-items: center; height: 24px; margin-top: 6px; padding-left: 38px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--tertiary); }
+  .v6 .tick::before { content: ""; position: absolute; left: 21px; width: 8px; height: 2px; border-radius: 2px; background: var(--tertiary); opacity: .6; }
+  .v6 .tick .c { margin-left: 6px; font-weight: 600; opacity: .8; }
+  .v6 .row { position: relative; display: flex; align-items: center; gap: 10px; width: calc(100% - 12px); margin: 0 6px; height: 28px; padding: 0 8px 0 13px; border-radius: 8px; font-size: 13px; }
+  .v6 .row:hover, .v6 .row.is-hover { background: var(--hover); }
+  .v6 .row[aria-current="true"] { background: var(--sel); }
+  .v6 .row[aria-current="true"] .nm { color: var(--sel-fg); font-weight: 600; }
+  .v6 .row.is-focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .v6 .row .node { position: relative; z-index: 1; width: 12px; height: 12px; border-radius: 99px; flex-shrink: 0; display: grid; place-items: center; background: var(--background); box-shadow: inset 0 0 0 2px var(--tertiary); }
+  .v6 .row .node.clean { transform: scale(.6); background: var(--tertiary); box-shadow: none; }
+  .v6 .row .node.new { background: var(--primary); box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 25%, transparent); }
+  .v6 .row[aria-current="true"] .node { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--primary); }
+  .v6 .row .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v6 .row .st { display: flex; gap: 6px; align-items: center; }
+  .v6 .row .ago { font-size: 11px; color: var(--tertiary); min-width: 24px; text-align: right; }
+  .v6 .row.dim .nm { color: var(--muted-foreground); }
+  .v6 .tail { position: relative; display: flex; align-items: center; gap: 10px; width: calc(100% - 12px); margin: 8px 6px 0; height: 30px; padding: 0 8px 0 11px; border-radius: 8px; color: var(--tertiary); font-size: 12.5px; }
+  .v6 .tail:hover { background: var(--hover); color: var(--foreground); }
+  .v6 .tail .node { width: 16px; height: 16px; border-radius: 99px; display: grid; place-items: center; background: var(--background); box-shadow: inset 0 0 0 1.5px var(--tertiary); position: relative; z-index: 1; }
+  .v6 .tail:hover .node { box-shadow: inset 0 0 0 1.5px var(--primary); color: var(--primary); }
+  .v6 .foot { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--border); }
+  .v6 .foot .wn { flex: 1; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 7px; font-size: 12px; }
+  .v6 .foot .wn:hover { background: var(--hover); }
+  .v6 .foot .wn small { color: var(--tertiary); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <h1>Sidebar de repos · 6 variantes</h1>
+    <span class="sp"></span>
+    <label class="chk" for="demo-states"><input type="checkbox" id="demo-states" checked> Mostrar hover y foco de ejemplo</label>
+    <div class="seg" role="group" aria-label="Theme">
+      <button id="theme-light" aria-pressed="false">Light</button>
+      <button id="theme-dark" aria-pressed="true">Dark</button>
+    </div>
+  </div>
+  <p class="lead">Mismo contenido en las seis: 23 repos, 2 favoritos, el sync y el "Add repositories". Al lado, un pedazo de la vista principal. Clic en un repo lo selecciona; Pull, Auto y los grupos responden. Con el check de arriba, un repo muestra el hover y otro el foco de teclado.</p>
+  <div class="seg tabs" role="tablist" id="tabs"></div>
+  <div class="meta">
+    <div class="why" id="why"></div>
+    <div class="legend" aria-label="Status legend">
+      <span class="dot new"></span><span>cambios sin commitear, nuevos desde que lo abriste</span>
+      <span class="dot seen"></span><span>cambios sin commitear, ya vistos</span>
+      <span class="cnt down"><svg class="i" width="10" height="10" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></svg>3</span><span>commits para traer (pull)</span>
+      <span class="cnt"><svg class="i" width="10" height="10" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg>2</span><span>commits sin pushear</span>
+    </div>
+  </div>
+  <div id="stage"></div>
+</div>
+
+<script>
+// ---------- Data ----------
+// ch: uncommitted changes — null clean, "seen" grey, "new" blue (today's RepoEntry.changes + seenChanges).
+// files, a (ahead), b (behind), br (branch): new per-repo data the backend doesn't send today.
+// t: minutes since last activity (today's RepoEntry.lastActivity).
+const REPOS = [
+  { n: "moabits-monorepo", fav: true, br: "feature/moa-836-nova-chat", a: 2, b: 0, ch: "seen", files: 3, t: 4 },
+  { n: "orion.infinity", fav: true, br: "main", a: 0, b: 4, ch: null, t: 35 },
+  { n: "streamonte-web", br: "fix/player-resize", a: 3, b: 0, ch: "new", files: 5, t: 90 },
+  { n: "moabits-gitops", br: "main", a: 0, b: 7, ch: null, t: 120 },
+  { n: "chaparron", br: "main", a: 0, b: 0, ch: "new", files: 1, t: 180 },
+  { n: "streamonte", br: "feat/live-chat", a: 1, b: 2, ch: null, t: 300 },
+  { n: "esim", br: "feat/esim-qr", a: 4, b: 0, ch: null, t: 480 },
+  { n: "sentinel", br: "main", a: 0, b: 3, ch: null, t: 1200 },
+  { n: "f1-horarios", br: "main", a: 0, b: 0, ch: null, t: 1560 },
+  { n: "frontend", br: "develop", a: 0, b: 1, ch: null, t: 1800 },
+  { n: "middleware-events-ms", br: "hotfix/retry-dlq", a: 1, b: 0, ch: null, t: 2880 },
+  { n: "mm-providers", br: "main", a: 0, b: 2, ch: null, t: 2900 },
+  { n: "mapin", br: "feat/heatmap", a: 0, b: 0, ch: "seen", files: 1, t: 4320 },
+  { n: "monti-deploy", br: "main", a: 0, b: 0, ch: null, t: 8640 },
+  { n: "job_orion_limit", br: "main", a: 0, b: 0, ch: null, t: 10080 },
+  { n: "monti-grupal-ia", br: "main", a: 0, b: 0, ch: "seen", files: 2, t: 12960 },
+  { n: "orion_lambdas", br: "main", a: 0, b: 0, ch: null, t: 17280 },
+  { n: "security-gateway", br: "main", a: 0, b: 0, ch: null, t: 21600 },
+  { n: "usage-ms-md", br: "main", a: 0, b: 0, ch: null, t: 28800 },
+  { n: "stock-once", br: "main", a: 0, b: 0, ch: null, t: 47520 },
+  { n: "trencito", br: "main", a: 0, b: 0, ch: null, t: 57600 },
+  { n: "presupuestoring", br: "main", a: 0, b: 0, ch: null, t: 86400 },
+  { n: "prediccion-mundial", br: "main", a: 0, b: 0, ch: null, t: 129600 },
+];
+const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+REPOS.forEach((r) => {
+  r.h = hash(r.n) % 360;
+  r.ini = r.n.replace(/[^a-z0-9]/gi, " ").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  if (r.ini.length < 2) r.ini = r.n.slice(0, 2).toUpperCase();
+  // 14 days of commit counts, denser the more recent the repo is.
+  const days = r.t / 1440;
+  r.act = Array.from({ length: 14 }, (_, i) => {
+    const age = 13 - i;
+    if (age < days - 0.5) return 0;
+    const v = (hash(r.n + i) % 7) - (age > 7 ? 3 : 1);
+    return Math.max(0, v);
+  });
+  if (days < 1) r.act[13] = Math.max(r.act[13], 3);
+});
+const byName = Object.fromEntries(REPOS.map((r) => [r.n, r]));
+const favs = REPOS.filter((r) => r.fav);
+const rest = REPOS.filter((r) => !r.fav);
+const alpha = (list) => [...list].sort((x, y) => x.n.localeCompare(y.n));
+const ago = (m) => m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : m < 10080 ? `${Math.round(m / 1440)}d` : m < 43200 ? `${Math.round(m / 10080)}w` : `${Math.round(m / 43200)}mo`;
+const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+
+// ---------- State ----------
+const S = { v: 0, theme: "dark", sel: "moabits-monorepo", auto: true, syncing: false, synced: "just now", collapsed: false, filter: "all", open: { quiet: false }, demo: true };
+const DEMO_HOVER = "chaparron", DEMO_FOCUS = "sentinel";
+
+// ---------- Icons (one stroke family, 16 grid) ----------
+const P = {
+  search: '<circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
+  pull: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7"/><path d="M3 13.5h10"/>',
+  sync: '<path d="M13 8a5 5 0 0 1-8.6 3.5M3 8a5 5 0 0 1 8.6-3.5"/><path d="M11.8 2v2.6H9.2M4.2 14v-2.6h2.6"/>',
+  sort: '<path d="M5 3v10M2.5 10.5 5 13l2.5-2.5M11 13V3M8.5 5.5 11 3l2.5 2.5"/>',
+  star: '<path d="m8 2.2 1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4-2.9-2.8 4-.6z"/>',
+  branch: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 4"/>',
+  sparkle: '<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l1.8 1.8M10.2 10.2 12 12M12 4l-1.8 1.8M5.8 10.2 4 12"/>',
+  chev: '<path d="m6 4 4 4-4 4"/>',
+  panel: '<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6.5 2.5v11"/>',
+  layers: '<path d="M8 2 2 5l6 3 6-3z"/><path d="m2 8 6 3 6-3M2 11l6 3 6-3"/>',
+  folder: '<path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/>',
+  gear: '<circle cx="8" cy="8" r="2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',
+  up: '<path d="M8 13V3M4 7l4-4 4 4"/>',
+  down: '<path d="M8 3v10M4 9l4 4 4-4"/>',
+  check: '<path d="m3.5 8.5 3 3 6-7"/>',
+  push: '<path d="M8 13.5v-8M4.5 9 8 5.5 11.5 9"/><path d="M3 2.5h10"/>',
+};
+const ic = (n, s = 14) => `<svg class="i" width="${s}" height="${s}" viewBox="0 0 16 16" aria-hidden="true">${P[n]}</svg>`;
+
+// ---------- Shared bits ----------
+const mono = (r) => `<span class="mono" style="--h:${r.h}">${r.ini}</span>`;
+const dot = (r) => r.ch ? `<span class="dot ${r.ch}" title="${r.files} uncommitted ${r.files === 1 ? "file" : "files"}${r.ch === "new" ? ", changed since you last looked" : ""}"></span>` : "";
+const down = (r) => r.b ? `<span class="cnt down" title="${r.b} to pull">${ic("down", 10)}${r.b}</span>` : "";
+const up = (r) => r.a ? `<span class="cnt" title="${r.a} to push">${ic("up", 10)}${r.a}</span>` : "";
+const counters = (r) => down(r) + up(r) + dot(r);
+const cur = (r) => `aria-current="${r.n === S.sel}"`;
+const demo = (r) => !S.demo ? "" : r.n === DEMO_HOVER ? " is-hover" : r.n === DEMO_FOCUS ? " is-focus" : "";
+const behindTotal = REPOS.reduce((s, r) => s + r.b, 0), behindRepos = REPOS.filter((r) => r.b).length;
+const syncText = () => S.syncing ? "Pulling…" : `Synced ${S.synced}`;
+const isDefault = (b) => b === "main" || b === "develop" || b === "master";
+const lights = '<span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>';
+
+// ---------- Main view fragment ----------
+function main() {
+  const r = byName[S.sel];
+  const cards = [
+    { b: r.br, m: "feat(nova): historial del chat en Postgres", who: "Joaquín", t: ago(r.t), badge: r.a ? `${r.a} to push` : "current", blue: true },
+    { b: isDefault(r.br) ? "release/2026.12" : "main", m: "Merge pull request #338 from feature/moa-836", who: "Lucía", t: "3h", badge: r.b ? `${r.b} to pull` : "up to date" },
+    { b: "fix/limits-no-limit", m: "fix(limits): 'no limit' clears MO/MT/data", who: "Martín", t: "1d", badge: "merged" },
+    { b: "feature/moa-801-esim-qr", m: "feat(esim): QR de activación en el detalle", who: "Joaquín", t: "2d", badge: "3 ahead" },
+    { b: "chore/deps-december", m: "chore: bump tauri and svelte", who: "dependabot", t: "4d", badge: "open PR" },
+  ];
+  return `<div class="main">
+    <div class="bar"><h2>${r.n}</h2><span class="chipb">${ic("branch", 12)}${r.br}</span><span style="flex:1"></span>
+      <button class="tool press" id="main-fetch">${ic("pull", 14)}Fetch</button><button class="tool press" id="main-push">${ic("push", 14)}Push</button></div>
+    <div class="sub">Branches · 5</div>
+    <div class="cards">${cards.map((c, i) => `<div class="card"><span class="bn">${ic("branch", 13)}${c.b}<span class="badge${c.blue ? " blue" : ""}">${c.badge}</span></span><span class="msg">${c.m}</span><span class="who">${c.who}<span class="num">${c.t}</span></span></div>`).join("")}</div>
+  </div>`;
+}
+
+// ---------- Variants ----------
+const V = [];
+
+// V1 · Denso
+V.push({ name: "Denso", title: "Denso con monograma", why: "Linear/Raycast: filas de 28px y 13px, un monograma de color por repo para encontrarlo sin leer, y el estado en la misma línea. La branch aparece solo si no es la default, así lo raro salta a la vista. Pull y Auto quedan en una sola fila arriba; Add pasa a ser un + en el encabezado de All.",
+  data: "Branch actual, ahead y behind por repo (hoy RepoEntry solo trae lastActivity y la huella de changes). Monograma: sale del nombre, nada nuevo.",
+  render() {
+    const row = (r) => `<button class="row${demo(r)}" ${cur(r)} id="v1-repo-${slug(r.n)}" data-repo="${r.n}">${mono(r)}<span class="nm">${r.n}</span>${isDefault(r.br) || r.n.length + r.br.split("/").pop().length > 24 ? '<span class="br"></span>' : `<span class="br">${ic("branch", 10)}<span>${r.br.split("/").pop()}</span></span>`}<span class="st">${counters(r)}</span></button>`;
+    return `<aside class="sb">
+      <div class="tb">${lights}<span class="sp"></span></div>
+      <button class="search" id="v1-search">${ic("search", 13)}<span>Search</span><span class="kbd">⌘K</span></button>
+      <div class="sync">
+        <button class="pull${S.syncing ? " spinning" : ""}" id="v1-pull" data-act="pull" title="Pull now: updates every branch that's behind">${ic("pull", 14)}<b>Pull now</b><small>${S.syncing ? "…" : S.synced}</small></button>
+        <button class="auto" id="v1-auto" data-act="auto" aria-pressed="${S.auto}" title="Auto sync every 5 minutes">Auto<span class="switch"></span></button>
+      </div>
+      <div class="scroll">
+        <div class="sh"><span class="sp">Favorites</span></div>
+        ${favs.map(row).join("")}
+        <div class="sh"><span class="sp">All <span class="num" style="font-weight:500">${rest.length}</span></span><button class="ib press" id="v1-sort" title="Group and sort">${ic("sort", 13)}</button><button class="ib press" id="v1-add" title="Add or edit repositories">${ic("plus", 14)}</button></div>
+        ${alpha(rest).map(row).join("")}
+      </div>
+      <div class="foot"><button class="wn" id="v1-whats-new">${ic("sparkle", 14)}<span>What's new</span><small>v0.42</small><span class="news-dot" style="margin-left:auto"></span></button><button class="ib press" id="v1-layout" title="Sidebar layout">${ic("layers", 14)}</button></div>
+    </aside>`;
+  } });
+
+// V2 · Flotante (Arc)
+V.push({ name: "Flotante", title: "Panel flotante", why: "Arc: el sidebar se despega 8px del borde como un panel con su propio material (blur sobre el fondo real, sombra con offset). Favoritos como tiles de dos columnas, el repo seleccionado se 'levanta' con superficie y sombra. Add es la última fila de la lista (como el + New Tab de Arc); Pull, Auto y What's new viven en un dock abajo.",
+  data: "Nada nuevo: usa la huella de changes y el visto/no visto de hoy. El ↓ en tiles y filas es opcional (behind por repo); sin él la variante se sostiene igual.",
+  render() {
+    const pin = (r) => `<button class="pin${demo(r)}" ${cur(r)} id="v2-pin-${slug(r.n)}" data-repo="${r.n}">${mono(r)}<span class="nm">${r.n}</span><span class="st">${down(r)}${dot(r)}</span></button>`;
+    const row = (r) => `<button class="row${demo(r)}" ${cur(r)} id="v2-repo-${slug(r.n)}" data-repo="${r.n}">${mono(r)}<span class="nm">${r.n}</span><span class="st">${down(r)}${dot(r)}</span></button>`;
+    return `<aside class="sb">
+      <div class="tb">${lights}<span class="sp"></span><button class="ib press" id="v2-sort" title="Group and sort">${ic("sort", 13)}</button></div>
+      <button class="omni" id="v2-search">${ic("search", 14)}<span>Search</span><span class="kbd">⌘K</span></button>
+      <div class="pins">${favs.map(pin).join("")}</div>
+      <div class="div"></div>
+      <div class="scroll">
+        ${alpha(rest).map(row).join("")}
+        <button class="newrow" id="v2-add">${ic("plus", 14)}Add repositories…</button>
+      </div>
+      <div class="dock">
+        <div class="line">
+          <button class="pull${S.syncing ? " spinning" : ""}" id="v2-pull" data-act="pull">${ic("pull", 15)}<span><b>Pull now</b><small>${S.syncing ? "Pulling…" : `${behindRepos} behind · ${S.synced}`}</small></span></button>
+          <button class="auto" id="v2-auto" data-act="auto" aria-pressed="${S.auto}" title="Auto sync">Auto<span class="switch"></span></button>
+        </div>
+        <button class="wn" id="v2-whats-new">${ic("sparkle", 13)}What's new<span class="news-dot"></span><small>v0.42</small></button>
+      </div>
+    </aside>`;
+  } });
+
+// V3 · Rail + panel
+V.push({ name: "Rail + panel", title: "Rail de íconos + panel", why: "Slack/Discord: un rail fijo de 60px con los favoritos y los repos tocados hoy como tiles, con badge de cuántos commits traer. El panel con todos los repos se colapsa (botón arriba del panel o en el rail) y la vista principal gana 208px. Filtros All / Behind / Changes reemplazan el scroll largo. Pull y Add son íconos del rail; Auto queda en el pie del panel.",
+  data: "Behind por repo (para el badge y el filtro Behind). Changes y 'hoy' salen de lo que ya existe.",
+  render() {
+    const today = rest.filter((r) => r.t < 1440).slice(0, 4);
+    const tile = (r) => `<button class="rt${demo(r) ? " is-hover" : ""}" ${cur(r)} id="v3-rail-${slug(r.n)}" data-repo="${r.n}" title="${r.n}">${mono(r)}${r.b ? `<span class="bdg num">${r.b}</span>` : r.ch === "new" ? '<span class="bdg" style="min-width:10px;height:10px;padding:0;top:0;right:0"></span>' : ""}</button>`;
+    const list = alpha(REPOS).filter((r) => S.filter === "all" || (S.filter === "behind" ? r.b : r.ch));
+    const row = (r) => `<button class="row${demo(r)}" ${cur(r)} id="v3-repo-${slug(r.n)}" data-repo="${r.n}"><span class="nm">${r.n}</span><span class="st">${counters(r)}</span></button>`;
+    const f = (k, label, n) => `<button class="flt" id="v3-filter-${k}" data-filter="${k}" aria-pressed="${S.filter === k}">${label}<span class="num">${n}</span></button>`;
+    return `<aside class="sb">
+      <nav class="rail" aria-label="Pinned repos">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        ${favs.map(tile).join("")}
+        <span class="rsep"></span>
+        ${today.map(tile).join("")}
+        <span class="sp"></span>
+        <button class="rt press${S.syncing ? " spinning" : ""}" id="v3-pull" data-act="pull" title="Pull now · ${syncText()}">${ic("pull", 17)}<span class="bdg num seen" style="background:var(--primary)">${behindRepos}</span></button>
+        <button class="rt press" id="v3-add" title="Add or edit repositories">${ic("plus", 17)}</button>
+        <button class="rt press" id="v3-whats-new" title="What's new">${ic("sparkle", 17)}<span class="bdg" style="min-width:8px;height:8px;padding:0;top:6px;right:6px"></span></button>
+        <button class="rt press" id="v3-collapse" data-act="collapse" aria-expanded="${!S.collapsed}" title="${S.collapsed ? "Show" : "Hide"} the repo list">${ic("panel", 17)}</button>
+      </nav>
+      <div class="panel" aria-hidden="${S.collapsed}">
+        <div class="ph"><strong>Repositories</strong><button class="ib press" id="v3-search" title="Search ⌘K">${ic("search", 14)}</button><button class="ib press" id="v3-sort" title="Group and sort">${ic("sort", 13)}</button></div>
+        <div class="filters">${f("all", "All", REPOS.length)}${f("behind", "Behind", behindRepos)}${f("changes", "Changes", REPOS.filter((r) => r.ch).length)}</div>
+        <div class="scroll">${list.map(row).join("")}</div>
+        <div class="pf"><span>${syncText()}</span><button class="auto" id="v3-auto" data-act="auto" aria-pressed="${S.auto}">Auto<span class="switch"></span></button></div>
+      </div>
+    </aside>`;
+  } });
+
+// V4 · Grupos inteligentes (Things 3)
+V.push({ name: "Grupos", title: "Agrupación inteligente", why: "Things 3: la lista se ordena por qué hay que hacer con cada repo. 'To pull' trae su propio botón (Pull now se vuelve contextual y dice cuánto trae), 'Local work' junta cambios y commits sin pushear, 'This week' lo activo, y 'Quiet' arranca colapsado con su conteo. Cada fila explica por qué está en ese grupo.",
+  data: "Behind, ahead y cantidad de archivos cambiados por repo, más la branch. lastActivity ya existe (es el sort 'recent activity').",
+  render() {
+    const used = new Set(favs.map((r) => r.n));
+    const take = (pred) => REPOS.filter((r) => !used.has(r.n) && pred(r)).map((r) => (used.add(r.n), r));
+    const pull = take((r) => r.b), work = take((r) => r.ch || r.a), week = take((r) => r.t < 10080), quiet = take(() => true);
+    const row = (r, why, cls = "") => `<button class="row${cls}${demo(r)}" ${cur(r)} id="v4-repo-${slug(r.n)}" data-repo="${r.n}"><span class="cd" style="--h:${r.h}"></span><span class="nm">${r.n}</span><span class="why">${why(r)}</span></button>`;
+    const whyFav = (r) => counters(r);
+    const whyPull = (r) => down(r);
+    const whyWork = (r) => `${r.ch ? `<span class="num" title="files changed">${r.files} files</span>` : ""}${up(r)}${dot(r)}`;
+    const whyAgo = (r) => `<span class="num">${ago(r.t)}</span>`;
+    const grp = (t, list, why, extra = "", cls = "") => `<section class="grp"><div class="gh"><span class="t">${t}</span><span class="c num">${list.length}</span><span class="sp"></span>${extra}</div>${list.map((r) => row(r, why, cls)).join("")}</section>`;
+    return `<aside class="sb">
+      <div class="tb">${lights}<span class="sp"></span><button class="sbtn" id="v4-search">${ic("search", 13)}<span class="kbd">⌘K</span></button></div>
+      <div class="scroll">
+        ${grp("Favorites", favs, whyFav)}
+        ${grp("To pull", pull, whyPull, `<button class="act press${S.syncing ? " spinning" : ""}" id="v4-pull" data-act="pull">${ic(S.syncing ? "sync" : "pull", 12)}${S.syncing ? "Pulling…" : `Pull ${pull.reduce((s, r) => s + r.b, 0)}`}</button>`)}
+        ${grp("Local work", work, whyWork)}
+        ${grp("This week", week, whyAgo)}
+        <section class="grp"><button class="gh" id="v4-quiet-toggle" data-act="quiet" aria-expanded="${S.open.quiet}"><span class="chev">${ic("chev", 12)}</span><span class="t" style="color:var(--muted-foreground)">Quiet</span><span class="c num">${quiet.length}</span><span class="sp"></span><span class="c">over a week</span></button>${S.open.quiet ? quiet.map((r) => row(r, whyAgo, " quiet")).join("") : ""}</section>
+      </div>
+      <div class="foot">
+        <button class="fr" id="v4-auto" data-act="auto" aria-pressed="${S.auto}">${ic("sync", 14)}Auto sync<small>${syncText()}</small><span class="switch" style="margin-left:8px"></span></button>
+        <div class="fr2"><button class="fr" id="v4-add">${ic("plus", 14)}Add repo</button><button class="fr" id="v4-whats-new">${ic("sparkle", 14)}What's new<span class="news-dot" style="margin-left:auto"></span></button><button class="fr" id="v4-layout" style="flex:0 0 32px;padding:0 9px" title="Sidebar layout">${ic("layers", 14)}</button></div>
+      </div>
+    </aside>`;
+  } });
+
+// V5 · Dos líneas + actividad (Vercel)
+V.push({ name: "Dos líneas", title: "Branch y actividad por repo", why: "Vercel: monocromo y preciso. Cada repo en dos líneas: nombre y, abajo en mono tenue, la branch actual con hace cuánto. A la derecha, el estado arriba y 14 días de commits abajo (barras de 3px, el día de hoy a la derecha). Arriba un bloque 'Workspace' resume cuánto hay para traer con el Pull como botón primario y el Auto debajo; Add es el + junto a la búsqueda.",
+  data: "Branch actual, behind/ahead y commits por día de las últimas 2 semanas por repo (git log --since=14.days, cacheado). Es la variante más cara de alimentar.",
+  render() {
+    const spark = (r) => `<span class="spark" aria-label="Commits, last 14 days">${r.act.map((v) => `<i class="${v ? "" : "z"}" style="height:${v ? Math.min(12, 2 + v * 2) : 1}px"></i>`).join("")}</span>`;
+    const row = (r) => `<button class="row${demo(r)}" ${cur(r)} id="v5-repo-${slug(r.n)}" data-repo="${r.n}"><span class="nm"><span>${r.n}</span></span><span class="rt">${counters(r)}</span><span class="l2">${ic("branch", 10)}<span class="b">${r.br}</span><span>· ${ago(r.t)}</span></span>${spark(r)}</button>`;
+    return `<aside class="sb">
+      <div class="tb">${lights}</div>
+      <div class="tools"><button class="search" id="v5-search">${ic("search", 13)}<span>Search</span><span class="kbd">⌘K</span></button><button class="sq press" id="v5-add" title="Add or edit repositories">${ic("plus", 15)}</button></div>
+      <div class="ws">
+        <span class="l1">${S.syncing ? "Pulling…" : `${behindTotal} commits to pull`}</span>
+        <span class="l2">${behindRepos} repos behind · ${S.syncing ? "now" : S.synced}</span>
+        <button class="pull press${S.syncing ? " spinning" : ""}" id="v5-pull" data-act="pull">${ic("pull", 13)}Pull</button>
+        <button class="auto" id="v5-auto" data-act="auto" aria-pressed="${S.auto}">${ic("sync", 13)}Auto sync every 5 min<span class="switch"></span></button>
+      </div>
+      <div class="scroll">
+        <div class="sh"><span class="sp">Favorites</span></div>
+        ${favs.map(row).join("")}
+        <div class="sh"><span class="sp">All · ${rest.length}</span><button class="ib" id="v5-sort" title="Group and sort">${ic("sort", 12)}</button></div>
+        ${[...rest].sort((x, y) => x.t - y.t).map(row).join("")}
+      </div>
+      <div class="foot"><button class="wn" id="v5-whats-new">${ic("sparkle", 14)}What's new<span class="news-dot"></span></button><small>v0.42</small></div>
+    </aside>`;
+  } });
+
+// V6 · Lane (propia)
+V.push({ name: "Lane", title: "Lane: el sidebar como un grafo", why: "Propia: los repos cuelgan de una línea de tiempo vertical, con el mismo azul-violeta de las líneas de branch del fondo. El nodo de arriba es 'ahora' y es el Pull; bajando, Today, This week, Earlier y Dormant, con conteos. El nodo de cada repo es su estado (lleno azul, anillo o punto chico si está limpio) y a la derecha va hace cuánto. Favoritos como chips arriba, y la línea termina en el nodo de Add.",
+  data: "Nada imprescindible: lastActivity y la huella de changes ya existen. Behind/ahead son opcionales (los ↓ ↑ de la derecha).",
+  render() {
+    const buckets = [["Today", (r) => r.t < 1440], ["This week", (r) => r.t < 10080], ["Earlier", (r) => r.t < 43200], ["Dormant", () => true]];
+    const used = new Set();
+    const row = (r, dim) => `<button class="row${dim ? " dim" : ""}${demo(r)}" ${cur(r)} id="v6-repo-${slug(r.n)}" data-repo="${r.n}"><span class="node ${r.ch || "clean"}"></span><span class="nm">${r.n}</span><span class="st">${down(r)}${up(r)}<span class="ago num">${ago(r.t)}</span></span></button>`;
+    const sorted = [...rest].sort((x, y) => x.t - y.t);
+    const sections = buckets.map(([label, pred], i) => {
+      const list = sorted.filter((r) => !used.has(r.n) && pred(r));
+      list.forEach((r) => used.add(r.n));
+      return list.length ? `<div class="tick">${label}<span class="c num">${list.length}</span></div>${list.map((r) => row(r, i === 3)).join("")}` : "";
+    }).join("");
+    const chip = (r) => `<button class="chip${demo(r)}" ${cur(r)} id="v6-pin-${slug(r.n)}" data-repo="${r.n}">${mono(r)}<span class="cn">${r.n}</span>${down(r)}${dot(r)}</button>`;
+    return `<aside class="sb">
+      <div class="tb">${lights}<span class="sp"></span><button class="ib press" id="v6-search" title="Search ⌘K">${ic("search", 14)}</button><button class="ib press" id="v6-sort" title="Group and sort">${ic("sort", 13)}</button></div>
+      <div class="pinned">${favs.map(chip).join("")}</div>
+      <div class="scroll"><div class="lane">
+        <div class="now-wrap">
+          <button class="now${S.syncing ? " spinning" : ""}" id="v6-pull" data-act="pull"><span class="node">${ic(S.syncing ? "sync" : "pull", 10)}</span><span class="tx"><b>${S.syncing ? "Pulling…" : "Pull now"}</b><small class="num">${behindTotal} commits · ${S.syncing ? "now" : S.synced}</small></span></button>
+          <button class="autot" id="v6-auto" data-act="auto" aria-pressed="${S.auto}" title="Auto sync">Auto<span class="switch"></span></button>
+        </div>
+        ${sections}
+        <button class="tail" id="v6-add"><span class="node">${ic("plus", 10)}</span>Add repositories</button>
+      </div></div>
+      <div class="foot"><button class="wn" id="v6-whats-new">${ic("sparkle", 14)}<span>What's new</span><small>v0.42</small><span class="news-dot" style="margin-left:auto"></span></button></div>
+    </aside>`;
+  } });
+
+// ---------- Render ----------
+const stage = document.getElementById("stage");
+function render() {
+  const old = stage.querySelector(".scroll");
+  const top = old ? old.scrollTop : 0;
+  const v = V[S.v];
+  document.getElementById("tabs").innerHTML = V.map((x, i) => `<button role="tab" id="tab-v${i + 1}" data-tab="${i}" aria-selected="${i === S.v}"><b>${i + 1}</b>${x.name}</button>`).join("");
+  document.getElementById("why").innerHTML = `<strong>${v.title}</strong><p>${v.why}</p><p class="data">Backend: <span>${v.data}</span></p>`;
+  stage.innerHTML = `<div class="win v${S.v + 1}${S.v === 2 && S.collapsed ? " collapsed" : ""}" id="window">${v.render()}${main()}</div>`;
+  const nu = stage.querySelector(".scroll");
+  if (nu && S.keepScroll) nu.scrollTop = top;
+  S.keepScroll = false;
+}
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-tab],[data-repo],[data-act],[data-filter]");
+  if (!t) return;
+  S.keepScroll = true;
+  if (t.dataset.tab) { S.v = +t.dataset.tab; S.keepScroll = false; }
+  else if (t.dataset.repo) S.sel = t.dataset.repo;
+  else if (t.dataset.filter) S.filter = t.dataset.filter;
+  else if (t.dataset.act === "auto") S.auto = !S.auto;
+  else if (t.dataset.act === "collapse") S.collapsed = !S.collapsed;
+  else if (t.dataset.act === "quiet") S.open.quiet = !S.open.quiet;
+  else if (t.dataset.act === "pull" && !S.syncing) {
+    S.syncing = true;
+    setTimeout(() => { S.syncing = false; S.synced = "just now"; S.keepScroll = true; render(); }, 1400);
+  }
+  render();
+});
+function setTheme(t) {
+  S.theme = t;
+  document.documentElement.dataset.theme = t;
+  document.getElementById("theme-light").setAttribute("aria-pressed", t === "light");
+  document.getElementById("theme-dark").setAttribute("aria-pressed", t === "dark");
+}
+document.getElementById("theme-light").onclick = () => setTheme("light");
+document.getElementById("theme-dark").onclick = () => setTheme("dark");
+document.getElementById("demo-states").onchange = (e) => { S.demo = e.target.checked; S.keepScroll = true; render(); };
+// ?v=3&theme=light for screenshots.
+const q = new URLSearchParams(location.search);
+if (q.get("v")) S.v = Math.min(5, Math.max(0, +q.get("v") - 1));
+setTheme(q.get("theme") === "light" ? "light" : "dark");
+render();
+</script>
+</body>
+</html>

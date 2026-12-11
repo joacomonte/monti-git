@@ -1,11 +1,11 @@
 //! The graph's commit list: every branch (or only some), one branch focused on its base, or one file's history;
 //! then the uncommitted row and the stash rows placed above their commits, and the lanes laid out.
 use crate::git::{self, Commit, LogQuery, Stat};
-use crate::{conflicts, graph};
+use crate::{branches, conflicts, graph};
 use crate::refs::{self, full_name, local_name};
 use crate::stash;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// What the graph shows, as the UI asks for it.
@@ -54,6 +54,29 @@ pub fn load(repo: &Path, q: &Query) -> Result<History, String> {
         [tip, rest @ ..] => focused(repo, tip, rest.first(), q)?,
     };
     let has_more = commits.len() >= q.limit;
+    let main_line = base_tip.as_deref().map(|tip| git::main_line(repo, tip)).unwrap_or_default();
+    // Branches squashed or rebased into the base: where each landed (a base commit, drawn as a hollow ring), with the
+    // branch coming back into it. Collapsed doesn't list that commit: the branch comes back into the nearest shown base
+    // commit above it (which contains it), a plain dot.
+    let mut rings: HashSet<String> = HashSet::new();
+    let mut landed: HashMap<String, Vec<String>> = HashMap::new();
+    if let (Some(tip), true) = (&base_tip, focus.is_empty() && q.path.is_none()) {
+        let skip: Vec<String> = base.iter().chain(&branches.environments).cloned().collect();
+        let shown: HashSet<&str> = commits.iter().map(|c| c.id.as_str()).collect();
+        let position: HashMap<&str, usize> = main_line.order.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
+        for (at, branch) in branches::landings(repo, tip, &skip) {
+            let into = if shown.contains(at.as_str()) {
+                rings.insert(at.clone());
+                Some(at)
+            } else {
+                let below = position.get(at.as_str()).copied().unwrap_or(0);
+                commits.iter().filter_map(|c| position.get(c.id.as_str()).filter(|&&p| p < below).map(|&p| (p, &c.id))).max().map(|(_, id)| id.clone())
+            };
+            if let Some(into) = into {
+                landed.entry(into).or_default().push(branch);
+            }
+        }
+    }
 
     let mut conflict = None;
     if let Some(status) = status {
@@ -77,11 +100,10 @@ pub fn load(repo: &Path, q: &Query) -> Result<History, String> {
         }
     }
 
-    let main_line = base_tip.map(|tip| git::main_line(repo, &tip)).unwrap_or_default();
-    let rows = graph::compute(&commits, &main_line.set);
+    let rows = graph::compute(&commits, &main_line.set, &landed);
     let names = graph::branch_names(&commits, base.as_deref(), &main_line.set);
     Ok(History {
-        rows: graph::to_wire(&rows, &commits),
+        rows: graph::to_wire(&rows, &commits, &rings),
         names: commits.iter().map(|c| names.get(&c.id).cloned()).collect(),
         commits,
         has_more,

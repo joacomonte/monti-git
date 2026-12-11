@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branch cards · desplegada en QA / Prod · 6 variantes</title>
+<style>
+  /* Tokens from src/app.css; card CSS mirrors CommitList.svelte (.bcard, .head, .here, .ticks, .go, .into) and branch-cards-merged.html. */
+  :root {
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --main: color(display-p3 0.15 0.55 1);
+    --pink: color(display-p3 1 0.15 0.45);
+    --green: color(display-p3 0.05 1 0.5);
+    --orange: color(display-p3 1 0.65 0);
+    --violet: color(display-p3 0.65 0.25 1);
+  }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --background: oklch(0.2 0 0); --foreground: oklch(0.95 0 0); --muted-foreground: oklch(0.7 0 0); --tertiary: oklch(0.55 0 0);
+    --quinary: oklch(1 0 0 / 0.08); --border: oklch(1 0 0 / 10%);
+    --glow-a: oklch(0.32 0.07 255 / 0.55); --glow-b: oklch(0.3 0.06 320 / 0.4); --grain: 0.045;
+    --done: oklch(0.89 0.235 150); --off: oklch(0.7 0.19 25); --strong: oklch(1 0 0);
+    /* Environments: QA amber, Prod green (the same green as a done tick). */
+    --qa: oklch(0.83 0.16 78); --prod: oklch(0.86 0.21 150);
+  }
+  [data-theme="light"] {
+    color-scheme: light;
+    --background: oklch(1 0 0); --foreground: oklch(0.2 0 0); --muted-foreground: oklch(0.5 0 0); --tertiary: oklch(0.65 0 0);
+    --quinary: oklch(0.5 0 0 / 0.07); --border: oklch(0.91 0 0);
+    --glow-a: oklch(0.9 0.05 255 / 0.55); --glow-b: oklch(0.92 0.045 320 / 0.45); --grain: 0.035;
+    --done: oklch(0.52 0.15 150); --off: oklch(0.55 0.2 25); --strong: oklch(0.12 0 0);
+    --qa: oklch(0.68 0.15 70); --prod: oklch(0.55 0.15 150);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { min-height: 100%; background: radial-gradient(60% 55% at 0% 0%, var(--glow-a), transparent 70%), radial-gradient(55% 60% at 100% 100%, var(--glow-b), transparent 70%), var(--background); background-attachment: fixed; }
+  body { min-height: 100vh; color: var(--foreground); font: 13px/1.35 var(--font-sans); -webkit-font-smoothing: antialiased; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: var(--grain);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  ::selection { background: color-mix(in oklab, var(--main) 35%, transparent); }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid color-mix(in oklab, var(--main) 60%, var(--foreground)); outline-offset: 2px; }
+
+  /* Page chrome */
+  .top { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 14px 24px;
+    background: color-mix(in oklab, var(--background) 70%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-bottom: 1px solid var(--border); }
+  .top h1 { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; margin-right: 8px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tab { height: 28px; padding: 0 11px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted-foreground); }
+  .tab:hover { color: var(--foreground); background: var(--quinary); }
+  .tab[aria-selected="true"] { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 12%, transparent); }
+  .theme { margin-left: auto; height: 28px; padding: 0 11px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted-foreground); background: var(--quinary); }
+  .theme:hover { color: var(--foreground); }
+  main { padding: 22px 24px 60px; }
+  .variant { display: none; max-width: 860px; }
+  .variant.on { display: block; }
+  .variant h2 { font-size: 18px; font-weight: 680; letter-spacing: -0.02em; text-wrap: balance; }
+  .why { margin: 6px 0 4px; max-width: 70ch; color: var(--muted-foreground); font-size: 13px; }
+  .cost { display: inline-block; margin-bottom: 18px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--muted-foreground); background: var(--quinary); }
+  .cost b { color: var(--foreground); font-weight: 650; }
+  .case { position: absolute; right: 100%; margin-right: 10px; font-size: 11px; font-weight: 650; color: var(--tertiary); }
+
+  /* The list: graph column + rows. Slots as in the app: a commit row 44px, a card 122 + 18 gap. */
+  .list { position: relative; padding-left: 44px; margin-left: 22px; }
+  .graph { position: absolute; left: 0; top: 0; width: 44px; height: 100%; overflow: visible; }
+  .mainrow { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; font-size: 12.5px; white-space: nowrap; }
+  .mainrow .pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: var(--foreground); background: color-mix(in oklab, var(--main) 22%, transparent); }
+  .mainrow .subj { overflow: hidden; text-overflow: ellipsis; color: color-mix(in oklab, var(--main) 28%, var(--foreground)); }
+  .mainrow .when { margin-left: auto; color: var(--tertiary); }
+  .slot { position: relative; display: flex; align-items: center; height: 140px; padding: 0 8px; }
+  .slot .case { left: -66px; right: auto; margin: 0; width: 18px; text-align: right; }
+
+  /* The card (CommitList.svelte) */
+  .bcard { position: relative; display: grid; flex: 1 1 auto; max-width: 720px; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 10px; min-width: 0;
+    height: 122px; margin: 0 6px 0 14px; padding: 14px; border-radius: 16px; color: var(--foreground); cursor: pointer;
+    background: color-mix(in oklab, var(--lane) 4.5%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
+    transition: background-color 0.2s var(--ease), box-shadow 0.2s var(--ease); }
+  .bcard:hover { background: color-mix(in oklab, var(--lane) 8%, transparent); }
+  .bcard:focus-visible { outline: 2px solid color-mix(in oklab, var(--lane) 60%, var(--foreground)); outline-offset: 2px; }
+  .txt { display: flex; flex-direction: column; min-width: 0; }
+  .nm { display: flex; align-items: center; gap: 8px; min-width: 0; height: 24px; overflow: hidden; }
+  .leaf { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 15.5px; font-weight: 680; letter-spacing: -0.022em; white-space: nowrap; text-overflow: ellipsis; }
+  .dir { flex: 0 100 auto; min-width: 0; overflow: hidden; font-size: 11px; color: var(--muted-foreground); white-space: nowrap; text-overflow: ellipsis; }
+  .sub1 { overflow: hidden; font-size: 12px; line-height: 16px; color: var(--muted-foreground); white-space: nowrap; text-overflow: ellipsis; }
+  .ticks { display: flex; align-items: center; gap: 18px; min-width: 0; height: 18px; margin-top: 8px; overflow: hidden; white-space: nowrap; }
+  .tick { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; height: 18px; font-size: 13px; color: var(--foreground); }
+  .tl { display: flex; flex: none; align-items: center; gap: 6px; }
+  .muted { color: var(--muted-foreground); }
+  .go { display: inline-flex; align-items: center; gap: 6px; height: 22px; margin: -2px -8px; padding: 0 8px; border-radius: 999px; }
+  .go .arw { flex: none; opacity: 0; transform: translateX(-3px); transition: opacity 0.2s var(--ease), transform 0.2s var(--ease); }
+  .go:hover { background: color-mix(in oklab, var(--lane) 18%, transparent); }
+  .go:is(:hover, :focus-visible) .arw { opacity: 0.8; transform: none; }
+  .go:focus-visible { outline: 2px solid color-mix(in oklab, var(--lane) 60%, var(--foreground)); outline-offset: 1px; }
+  .commits { margin-top: 9px; }
+  .commits .tick { color: var(--muted-foreground); }
+  .commits .go .arw { opacity: 0.6; transform: none; }
+  .commits .go:hover .arw { opacity: 0.9; transform: translateX(2px); }
+  .stack { flex: none; }
+  /* In the base already: glyph and words in main's blue */
+  .into { font-weight: 600; color: color-mix(in oklab, var(--main) 70%, var(--foreground)); }
+  .into-mk { flex: none; color: var(--main); }
+  /* Checked out */
+  .bcard.head { --muted-foreground: color-mix(in oklab, var(--foreground) 80%, var(--lane)); --tertiary: color-mix(in oklab, var(--foreground) 58%, var(--lane)); padding-left: 22px;
+    background: linear-gradient(135deg, color-mix(in oklab, var(--lane) 40%, transparent), color-mix(in oklab, var(--lane) 26%, transparent));
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--lane) 70%, transparent), 0 0 0 4px color-mix(in oklab, var(--lane) 10%, transparent), 0 8px 28px -10px color-mix(in oklab, var(--lane) 70%, transparent); }
+  .bcard.head:hover { background: linear-gradient(135deg, color-mix(in oklab, var(--lane) 44%, transparent), color-mix(in oklab, var(--lane) 30%, transparent)); }
+  .bcard.head::before { content: ""; position: absolute; top: 14px; bottom: 14px; left: 8px; width: 4px; border-radius: 999px; pointer-events: none;
+    background: linear-gradient(to bottom, var(--lane), color-mix(in oklab, var(--lane) 75%, transparent)); box-shadow: 2px 0 10px -1px color-mix(in oklab, var(--lane) 55%, transparent); }
+  .bcard.head .leaf { font-weight: 720; color: var(--strong); }
+  .bcard.head .go:hover { background: color-mix(in oklab, var(--lane) 30%, transparent); }
+  .here { display: inline-flex; flex: none; align-items: center; gap: 7px; height: 22px; margin-top: 1px; padding: 0 10px 0 9px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 600; color: oklch(0.16 0 0); background: var(--lane); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.3); }
+  .pulse { position: relative; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; animation: pulse 2s var(--ease) infinite; }
+  @keyframes pulse { from { transform: scale(1); opacity: 0.4; } 70%, to { transform: scale(2.6); opacity: 0; } }
+  .side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; align-self: stretch; }
+
+  /* Environment text: a color mixed with the ink so it holds 4.5:1 on any wash (as .into does with main). */
+  .t-qa { color: color-mix(in oklab, var(--qa) 72%, var(--foreground)); }
+  .t-prod { color: color-mix(in oklab, var(--prod) 72%, var(--foreground)); }
+  [data-theme="light"] .t-qa { color: color-mix(in oklab, var(--qa) 70%, oklch(0.2 0.05 60)); }
+  [data-theme="light"] .t-prod { color: color-mix(in oklab, var(--prod) 80%, var(--foreground)); }
+  .off { color: var(--tertiary); }
+  .frac { font-variant-numeric: tabular-nums; font-size: 11.5px; }
+
+  /* V1 · inline, faint */
+  .v1 .env { display: inline-flex; align-items: center; gap: 7px; flex: none; font-size: 12.5px; color: var(--muted-foreground); }
+  .v1 .env .sep { color: var(--tertiary); }
+  .v1 .e { display: inline-flex; align-items: center; gap: 3px; }
+  .v1 .e svg { flex: none; width: 12px; height: 12px; }
+
+  /* V2 · rail */
+  .v2 .rail { display: inline-flex; align-items: center; flex: none; font-size: 12.5px; }
+  .v2 .st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .v2 .st i { flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--tertiary); }
+  .v2 .st.qa.on i { background: var(--qa); box-shadow: none; }
+  .v2 .st.prod.on i { background: var(--prod); box-shadow: none; }
+  .v2 .st.qa.part i { background: linear-gradient(to right, var(--qa) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--qa); }
+  .v2 .st:not(.on):not(.part) { font-weight: 500; color: var(--tertiary); }
+  .v2 .seg { width: 26px; height: 2px; margin: 0 7px; border-radius: 2px; background: color-mix(in oklab, var(--foreground) 14%, transparent); }
+  .v2 .seg.a.on { background: linear-gradient(to right, var(--main), var(--qa)); }
+  .v2 .seg.a.part { background: linear-gradient(to right, var(--main), var(--qa) 50%, color-mix(in oklab, var(--foreground) 14%, transparent) 50%); }
+  .v2 .seg.b.on { background: linear-gradient(to right, var(--qa), var(--prod)); }
+  .v2 .how { margin-left: 10px; color: var(--muted-foreground); }
+
+  /* V3 · lamps, bottom right on the "See N commits" line */
+  .v3 .lamps { display: flex; align-items: center; gap: 14px; height: 18px; margin-top: auto; font-size: 12px; font-weight: 600; }
+  .v3 .lamp { display: inline-flex; align-items: center; gap: 6px; }
+  .v3 .lamp i { flex: none; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--tertiary); }
+  .v3 .lamp.qa.on i { background: var(--qa); box-shadow: none; }
+  .v3 .lamp.prod.on i { background: var(--prod); box-shadow: none; }
+  .v3 .lamp.qa.part i { background: linear-gradient(to right, var(--qa) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--qa); }
+  .v3 .lamp:not(.on):not(.part) { font-weight: 500; color: var(--tertiary); }
+
+  /* V4 · stepper, bottom right: three dots, tiny labels under */
+  .v4 .stepper { display: grid; grid-template-columns: repeat(3, 34px); row-gap: 3px; margin-top: auto; margin-bottom: -1px; justify-items: center; position: relative; }
+  .v4 .stepper::before { content: ""; position: absolute; top: 3px; left: 17px; right: 17px; height: 1.5px; background: color-mix(in oklab, var(--foreground) 16%, transparent); }
+  .v4 .stepper .fill { position: absolute; top: 3px; left: 17px; height: 1.5px; border-radius: 2px; }
+  .v4 .dot { position: relative; width: 7.5px; height: 7.5px; border-radius: 50%; background: var(--background); box-shadow: inset 0 0 0 1.5px var(--tertiary); }
+  .v4 .dot.main { background: var(--main); box-shadow: none; }
+  .v4 .dot.qa.on { background: var(--qa); box-shadow: none; }
+  .v4 .dot.qa.part { background: linear-gradient(to right, var(--qa) 50%, var(--background) 50%); box-shadow: inset 0 0 0 1.5px var(--qa); }
+  .v4 .dot.prod.on { background: var(--prod); box-shadow: none; }
+  .v4 .lb { white-space: nowrap; font-size: 10px; line-height: 12px; font-weight: 600; color: var(--muted-foreground); }
+  .v4 .lb.dim { font-weight: 500; color: var(--tertiary); }
+
+  /* V5 · the line names the furthest stage */
+  .v5 .stage { font-weight: 600; }
+  .v5 .ico { flex: none; }
+
+  /* V6 · deploy thread: a hairline along the card's bottom, one segment per app per stage */
+  .v6 .thread { position: absolute; left: 14px; right: 14px; bottom: 6px; display: flex; gap: 4px; height: 2px; pointer-events: none; }
+  .v6 .bcard.head .thread { left: 22px; }
+  .v6 .stg { display: flex; flex: 1; gap: 2px; }
+  .v6 .stg span { flex: 1; border-radius: 2px; background: color-mix(in oklab, var(--foreground) 10%, transparent); }
+  .v6 .stg.main span { background: var(--main); }
+  .v6 .stg.qa span.on { background: var(--qa); }
+  .v6 .stg.prod span.on { background: var(--prod); }
+  .v6 .key { display: flex; gap: 14px; margin: -8px 0 16px; font-size: 11.5px; color: var(--muted-foreground); }
+  .v6 .key i { display: inline-block; width: 14px; height: 2px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
+
+  @media (prefers-reduced-motion: reduce) { .pulse::after { animation: none; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Desplegada en QA / Prod · 6 variantes</h1>
+  <nav class="tabs" role="tablist" id="variant-tabs"></nav>
+  <button class="theme" id="theme-toggle" type="button">Light</button>
+</header>
+<main id="variants"></main>
+
+<script>
+  // The five cases. env: qa / prod per app ("on" | "off"). Every one is already merged into main.
+  const CASES = [
+    { id: "a", lane: "var(--orange)", leaf: "limits-no-limit", dir: "fix/", subj: "fix(limits): UI 'no limit' clears MO/MT/data", when: "5d ago", commits: 3, how: "squash", pr: 870,
+      apps: [{ app: "orion-backend", qa: false, prod: false }] },
+    { id: "b", lane: "var(--violet)", leaf: "moa-812-sentinel-alerts", dir: "feat/", subj: "feat(sentinel): alert on quota above 90%", when: "3d ago", commits: 5, how: "squash", pr: 869,
+      apps: [{ app: "sentinel", qa: true, prod: false }] },
+    { id: "c", lane: "var(--pink)", leaf: "moa-790-sim-export", dir: "feat/", subj: "feat(sims): export filtered list as CSV", when: "9d ago", commits: 4, how: "merge", pr: 861,
+      apps: [{ app: "orion-backend", qa: true, prod: true }] },
+    { id: "d", lane: "var(--orange)", leaf: "moa-836-nova-chat", dir: "feature/", subj: "feat(nova): chat history in Postgres", when: "1d ago", commits: 6, how: "squash", pr: 874,
+      apps: [{ app: "orion-backend", qa: true, prod: false }, { app: "frontend", qa: false, prod: false }] },
+    { id: "e", lane: "var(--green)", leaf: "moa-735-notifications-postgresql", dir: "feat/global/", subj: "feat(notifications): store in Postgres, drop Firestore copy", when: "2d ago", commits: 8, how: "squash", pr: 872, head: true,
+      apps: [{ app: "orion-backend", qa: true, prod: false }] },
+  ];
+  const LABEL = { a: "a", b: "b", c: "c", d: "d", e: "e" };
+  /** "on" (every app), "part" (some), "off" (none). */
+  const reach = (c, env) => { const n = c.apps.filter((a) => a[env]).length; return n === c.apps.length ? "on" : n ? "part" : "off"; };
+  const frac = (c, env) => `${c.apps.filter((a) => a[env]).length}/${c.apps.length}`;
+  const envTip = (c) => c.apps.map((a) => `${a.app}: QA ${a.qa ? "yes" : "not yet"} · Prod ${a.prod ? "yes" : "not yet"}`).join("\n");
+
+  // Icons, drawn like the lucide set the app uses (24 grid, round caps).
+  const svg = (inner, { size = 14, sw = 2, cls = "" } = {}) =>
+    `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  const MERGE = (cls = "into-mk") => svg('<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>', { cls });
+  const FLASK = (cls) => svg('<path d="M10 2v7.5a2 2 0 0 1-.2.9L4.7 20.5a1 1 0 0 0 .9 1.5h12.8a1 1 0 0 0 .9-1.5l-5.1-10.1a2 2 0 0 1-.2-.9V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>', { cls });
+  const LIVE = (cls) => svg('<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>', { cls });
+  const ARROW = svg('<path d="M5 12h14M12 5l7 7-7 7"/>', { size: 13, cls: "arw" });
+  const OK = (cls) => `<svg class="${cls}" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.4l2.6 2.6L10 3.4"/></svg>`;
+  const DASH = (cls) => `<svg class="${cls}" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h5"/></svg>`;
+  const STACK = '<svg class="stack" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="2.75" r="1.75" fill="currentColor"/><path d="M8 4.5v1.75M8 9.75v1.75"/><circle cx="8" cy="8" r="1.75"/><circle cx="8" cy="13.25" r="1.75"/></svg>';
+
+  const name = (c) => `<span class="nm"><span class="leaf">${c.leaf}</span><span class="dir">${c.dir}</span></span>`;
+  const sub = (c) => `<span class="sub1">${c.subj} · Joaquin Montesano · ${c.when}</span>`;
+  const seeCommits = (c, v) => `<div class="tick commits"><button class="go" id="${v}-${c.id}-focus" type="button">${STACK}<span>See ${c.commits} commits</span>${ARROW}</button></div>`;
+  const here = (c, v) => (c.head ? `<span class="here" id="${v}-${c.id}-checked-out" title="Checked out: your working copy is on this branch"><span class="pulse"></span>Checked out</span>` : "");
+  const how = (c) => `${c.how} #${c.pr}`;
+  /** Today's status line: git-merge + "Merged into main" in main's blue + "· squash #872" faint. `after` goes on the same line. */
+  const mergedLine = (c, v, after = "") =>
+    `<div class="ticks"><span class="tick"><button class="go tl" id="${v}-${c.id}-where" type="button" title="${envTip(c)}">${MERGE()}<span class="into">Merged into main</span><span class="muted">· ${how(c)}</span>${ARROW}</button></span>${after}</div>`;
+  const card = (c, v, { txt, side = here(c, v), extra = "" }) =>
+    `<div class="bcard${c.head ? " head" : ""}" id="${v}-${c.id}-card" role="button" tabindex="0" style="--lane:${c.lane}">${extra}<div class="txt">${txt}</div><div class="side">${side}</div></div>`;
+
+  const VARIANTS = [
+    { key: "v1", tab: "Texto tenue", title: "Inline, tenue, después del squash",
+      why: "Agrega «QA ✓ · Prod –» en gris al final de la línea de estado; solo el check toma el color del entorno. No suma altura. Es lo más quieto: en una lista de 10 se lee si buscás, pero no salta a la vista qué card está en prod.",
+      cost: "Altura +0 · solo UI", render: (c, v) => {
+        const e = (env, label) => { const r = reach(c, env);
+          return `<span class="e">${label}${r === "on" ? OK(`t-${env}`) : r === "part" ? `<span class="frac t-${env}">${frac(c, env)}</span>` : DASH("off")}</span>`; };
+        return card(c, v, { txt: name(c) + sub(c) + mergedLine(c, v, `<span class="env" title="${envTip(c)}">${e("qa", "QA")}<span class="sep">·</span>${e("prod", "Prod")}</span>`) + seeCommits(c, v) }); } },
+
+    { key: "v2", tab: "Riel", title: "Riel main ━ QA ━ Prod",
+      why: "La línea de estado se vuelve un riel: main es la primera estación (su glifo y azul de hoy), los tramos se llenan con el color del entorno al que llegaron; parcial llena medio tramo y medio punto. Altura +0, pero «Merged into» se acorta a «main». Muy escaneable: el largo del tramo lleno se compara de un vistazo entre cards.",
+      cost: "Altura +0 · solo UI", render: (c, v) => {
+        const q = reach(c, "qa"), p = reach(c, "prod");
+        const rail = `<span class="rail">${MERGE()}<span class="into" style="margin-left:6px">main</span>
+          <span class="seg a ${q}"></span><span class="st qa ${q}"><i></i><span class="${q === "off" ? "" : "t-qa"}">QA${q === "part" ? ` <span class="frac">${frac(c, "qa")}</span>` : ""}</span></span>
+          <span class="seg b ${p}"></span><span class="st prod ${p}"><i></i><span class="${p === "off" ? "" : "t-prod"}">Prod</span></span>
+          <span class="how">· ${how(c)}</span></span>`;
+        return card(c, v, { txt: name(c) + sub(c) + `<div class="ticks"><span class="tick"><button class="go tl" id="${v}-${c.id}-where" type="button" title="${envTip(c)}">${rail}${ARROW}</button></span></div>` + seeCommits(c, v) }); } },
+
+    { key: "v3", tab: "Luces", title: "Luces por entorno, abajo a la derecha",
+      why: "Dos luces sin fondo, «● QA  ● Prod», alineadas con «See N commits» en el rincón que hoy está vacío: encendidas en su color, apagadas como aro gris. La línea de estado no cambia. Altura +0. En una lista de 10 forman una columna a la derecha que se barre de arriba abajo.",
+      cost: "Altura +0 · solo UI", render: (c, v) => {
+        const lamp = (env, label) => { const r = reach(c, env);
+          return `<span class="lamp ${env} ${r}"><i></i><span class="${r === "off" ? "" : `t-${env}`}">${label}${r === "part" ? ` <span class="frac">${frac(c, env)}</span>` : ""}</span></span>`; };
+        return card(c, v, { txt: name(c) + sub(c) + mergedLine(c, v) + seeCommits(c, v),
+          side: here(c, v) + `<span class="lamps" id="${v}-${c.id}-envs" title="${envTip(c)}">${lamp("qa", "QA")}${lamp("prod", "Prod")}</span>` }); } },
+
+    { key: "v4", tab: "Stepper", title: "Stepper ●●○ con labels chicos",
+      why: "Tres puntos unidos por una línea (main · QA · Prod), labels de 10px debajo, en el rincón inferior derecho. Se lee como progreso: cuántos puntos llenos. Altura +0 (vive en la columna derecha). Escaneable por forma, pero los labels de 10px quedan al límite de legibilidad.",
+      cost: "Altura +0 · solo UI", render: (c, v) => {
+        const q = reach(c, "qa"), p = reach(c, "prod");
+        const w = p === "on" ? 68 : q === "on" ? 34 : q === "part" ? 17 : 0;
+        const fill = w ? `<span class="fill" style="width:${w}px;background:linear-gradient(to right, var(--main), ${p === "on" ? "var(--qa), var(--prod)" : "var(--qa)"})"></span>` : "";
+        const step = `<span class="stepper" id="${v}-${c.id}-envs" title="${envTip(c)}">${fill}<i class="dot main"></i><i class="dot qa ${q}"></i><i class="dot prod ${p}"></i>
+          <span class="lb">main</span><span class="lb ${q === "off" ? "dim" : ""}">${q === "part" ? `QA ${frac(c, "qa")}` : "QA"}</span><span class="lb ${p === "off" ? "dim" : ""}">Prod</span></span>`;
+        return card(c, v, { txt: name(c) + sub(c) + mergedLine(c, v) + seeCommits(c, v), side: here(c, v) + step }); } },
+
+    { key: "v5", tab: "Etapa", title: "La línea nombra la etapa más lejana",
+      why: "«Merged into main» pasa a ser la etapa más lejana con su ícono: merge azul → frasco ámbar «In QA» → señal verde «Live in prod». Parcial: «Partly in QA · frontend not yet». Altura +0. Lo más directo de leer en una lista: el color del ícono ya dice la etapa; se pierde ver de un vistazo que pasó por main (queda en el tooltip).",
+      cost: "Altura +0 · solo UI", render: (c, v) => {
+        const q = reach(c, "qa"), p = reach(c, "prod");
+        let face;
+        if (p === "on") face = `${LIVE("ico t-prod")}<span class="stage t-prod">Live in prod</span><span class="muted">· ${how(c)}</span>`;
+        else if (q === "on") face = `${FLASK("ico t-qa")}<span class="stage t-qa">In QA</span><span class="muted">· ${how(c)}</span>`;
+        else if (q === "part") face = `${FLASK("ico t-qa")}<span class="stage t-qa">Partly in QA</span><span class="muted">· ${c.apps.filter((a) => !a.qa).map((a) => a.app).join(", ")} not yet</span>`;
+        else face = `${MERGE()}<span class="into">Merged into main</span><span class="muted">· ${how(c)}</span>`;
+        return card(c, v, { txt: name(c) + sub(c) + `<div class="ticks"><span class="tick"><button class="go tl" id="${v}-${c.id}-where" type="button" title="main: ${how(c)}\n${envTip(c)}">${face}${ARROW}</button></span></div>` + seeCommits(c, v) }); } },
+
+    { key: "v6", tab: "Hilo (propia)", title: "Hilo de despliegue al pie de la card",
+      why: "Propia: un hilo de 2px dentro del padding inferior, en tres tramos (main · QA · Prod) y cada tramo partido por app, así el parcial se ve como «1 de 2» sin texto. No toca ninguna línea ni suma altura. En una lista de 10 es lo más escaneable por color (los pies se comparan como barras), pero hay que aprender qué tramo es cuál; el detalle va en el tooltip.",
+      cost: "Altura +0 · solo UI", key6: true, render: (c, v) => {
+        const segs = (env) => c.apps.map((a) => `<span class="${a[env] ? "on" : ""}"></span>`).join("");
+        const thread = `<span class="thread" aria-hidden="true"><span class="stg main">${c.apps.map(() => "<span></span>").join("")}</span><span class="stg qa">${segs("qa")}</span><span class="stg prod">${segs("prod")}</span></span>`;
+        return card(c, v, { extra: thread, txt: name(c) + sub(c) + mergedLine(c, v) + seeCommits(c, v) }); } },
+  ];
+
+  /** Graph column: main's blue line; each card's node on lane 2. A merge curves into main; a squash has no real join. */
+  function graph() {
+    const H = 44 + CASES.length * 140, X0 = 13, X1 = 31;
+    let s = `<svg class="graph" viewBox="0 0 44 ${H}" height="${H}" aria-hidden="true"><path d="M${X0} 0V${H}" stroke="var(--main)" stroke-width="2.5" fill="none"/>`;
+    CASES.forEach((c, i) => {
+      const y = 44 + 140 * i + 70;
+      s += `<path d="M${X1} ${y}V${y + 38}C${X1} ${y + 58} ${X0} ${y + 50} ${X0} ${y + 66}" stroke="${c.lane}" stroke-width="2" fill="none" opacity=".75"/>`;
+      if (c.how === "merge") s += `<path d="M${X1} ${y}C${X1} ${y - 34} ${X0} ${y - 30} ${X0} ${y - 58}" stroke="${c.lane}" stroke-width="2" fill="none"/><circle cx="${X0}" cy="${y - 58}" r="3.5" fill="var(--background)" stroke="var(--main)" stroke-width="1.5"/>`;
+      s += `<circle cx="${X1}" cy="${y}" r="${c.head ? 6 : 5}" fill="${c.lane}" ${c.head ? `style="filter:drop-shadow(0 0 5px ${c.lane})"` : ""}/>`;
+    });
+    return s + `<circle cx="${X0}" cy="22" r="5" fill="var(--main)"/></svg>`;
+  }
+
+  const CASE_NOTE = { a: "a · solo main", b: "b · QA", c: "c · QA + Prod", d: "d · parcial", e: "e · checked out, QA" };
+  const mainEl = document.getElementById("variants"), tabs = document.getElementById("variant-tabs");
+  VARIANTS.forEach((v, i) => {
+    tabs.insertAdjacentHTML("beforeend", `<button class="tab" role="tab" id="tab-${v.key}" aria-selected="${i === 0}" type="button">${i + 1} · ${v.tab}</button>`);
+    const key = v.key6 ? `<div class="key"><span><i style="background:var(--main)"></i>main</span><span><i style="background:var(--qa)"></i>QA</span><span><i style="background:var(--prod)"></i>Prod</span><span>un tramo por app</span></div>` : "";
+    mainEl.insertAdjacentHTML("beforeend", `<section class="variant ${v.key}${i === 0 ? " on" : ""}" id="variant-${v.key}" role="tabpanel">
+      <h2>${i + 1}. ${v.title}</h2><p class="why">${v.why}</p><span class="cost">${v.cost.replace(/^(Altura [^·]+)/, "<b>$1</b>")}</span>${key}
+      <div class="list">${graph()}<div class="mainrow"><span class="pill">main</span><span class="subj">feat(MOA-836): nova chat history (#874)</span><span class="when">1d ago · squash of 6</span></div>
+      ${CASES.map((c) => `<div class="slot"><span class="case" title="${CASE_NOTE[c.id]}">${LABEL[c.id]}</span>${v.render(c, v.key)}</div>`).join("")}</div></section>`);
+  });
+  tabs.addEventListener("click", (e) => {
+    const t = e.target.closest(".tab");
+    if (!t) return;
+    tabs.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b === t));
+    mainEl.querySelectorAll(".variant").forEach((s) => s.classList.toggle("on", s.id === "variant-" + t.id.slice(4)));
+  });
+  const toggle = document.getElementById("theme-toggle");
+  toggle.addEventListener("click", () => {
+    const light = document.documentElement.dataset.theme === "dark";
+    document.documentElement.dataset.theme = light ? "light" : "dark";
+    toggle.textContent = light ? "Dark" : "Light";
+  });
+  // ?v=3&theme=light opens a variant directly (handy for screenshots).
+  const q = new URLSearchParams(location.search);
+  if (q.get("theme") === "light") toggle.click();
+  if (q.get("v")) document.getElementById("tab-v" + q.get("v"))?.click();
+</script>
+</body>
+</html>

@@ -95,6 +95,9 @@
   <g style:opacity={spot != null && row.color !== spot ? 0.2 : 1}>
   {#if isStash}
     <rect x={x(row.column) - 5} y={mid - 5} width="10" height="10" rx="2" fill="var(--background)" stroke={SHELVED} stroke-width="2" stroke-dasharray="3 2" />
+  {:else if row.landed}
+    <!-- A branch squashed or rebased into the base here: a hollow ring in the base's color. -->
+    <circle cx={x(row.column)} cy={mid} r="4.5" fill="var(--background)" stroke={laneColor(0)} stroke-width="2" />
   {:else if isMerge || isWorktree}
     <circle cx={x(row.column)} cy={mid} {r} fill="var(--background)" stroke={dot} stroke-width={isMerge ? 1.25 : 2} />
   {:else}

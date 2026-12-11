@@ -168,11 +168,147 @@ pub fn status(repo: &Path, refs: &[String], base: &str, targets: &[String]) -> V
         .collect()
 }
 
+// MARK: Where a squash or rebase merge landed
+
+/// Local branches merged into the base as new commits (GitHub's squash and rebase merges): (commit on the base's main
+/// line where it landed, branch tip), so the graph can draw the branch coming back as if it were a merge. Matched by
+/// content with `git patch-id`: the branch's whole diff against one base commit (squash), else each of its commits
+/// (rebase, linked to the newest copy). Bounded: only local branches not already in the base by history, the 40 most
+/// recent, against the base's last 300 commits. Cached: a base commit's patch id forever, a tip's landing forever once
+/// found (and per base tip while not). No match: no link.
+pub fn landings(repo: &Path, base_tip: &str, skip: &[String]) -> Vec<(String, String)> {
+    static FOUND: LazyLock<Mutex<HashMap<(String, String), String>>> = LazyLock::new(Mutex::default);
+    static NOT_YET: LazyLock<Mutex<HashSet<(String, String, String)>>> = LazyLock::new(Mutex::default);
+    let repo_key = repo.to_string_lossy().into_owned();
+    let listed = read_opt(
+        &["for-each-ref", "--sort=-committerdate", "--count=40", &format!("--no-merged={base_tip}"), "--format=%(refname:short)%09%(objectname)", "refs/heads"],
+        repo,
+    )
+    .unwrap_or_default();
+    let tips: Vec<String> =
+        listed.lines().filter_map(|l| l.split_once('\t')).filter(|(name, _)| !skip.iter().any(|s| refs::local_name(s) == *name)).map(|(_, oid)| oid.to_string()).collect();
+    let line = git::main_line(repo, base_tip);
+    let missing: Vec<&String> = {
+        let (found, not_yet) = (FOUND.lock().unwrap(), NOT_YET.lock().unwrap());
+        tips.iter()
+            .filter(|t| !found.contains_key(&(repo_key.clone(), t.to_string())) && !not_yet.contains(&(repo_key.clone(), t.to_string(), base_tip.to_string())))
+            .collect()
+    };
+    if !missing.is_empty() {
+        let position: HashMap<&str, usize> = line.order.iter().take(300).enumerate().map(|(i, id)| (id.as_str(), i)).collect();
+        let forks: Vec<Option<String>> = par::map(&missing, |tip| read_opt(&["merge-base", base_tip, tip], repo).map(|s| s.trim().to_string()));
+        // The base's commits back to the oldest fork point (within the 300): patch id -> commit, the newest kept.
+        let depth = forks.iter().flatten().filter_map(|f| position.get(f.as_str())).max().copied().unwrap_or(0);
+        let mut on_base: HashMap<String, String> = HashMap::new();
+        for (commit, id) in line.order[..depth].iter().zip(base_patch_ids(repo, &line.order[..depth])) {
+            if let Some(id) = id {
+                on_base.entry(id).or_insert_with(|| commit.clone());
+            }
+        }
+        let landed: Vec<Option<String>> = par::map(&missing.iter().zip(&forks).collect::<Vec<_>>(), |(tip, fork)| {
+            let fork = fork.as_deref().filter(|f| position.contains_key(f))?;
+            let whole = read_opt(&["diff", "--no-color", fork, tip], repo)?;
+            if let Some(squash) = patch_ids(&whole, repo).first().and_then(|(id, _)| on_base.get(id)) {
+                return Some(squash.clone());
+            }
+            let own = read_opt(&["log", "-p", "--no-color", "--format=commit %H", &format!("{fork}..{tip}")], repo)?;
+            let copies: Vec<Option<&String>> = patch_ids(&own, repo).iter().map(|(id, _)| on_base.get(id)).collect();
+            // Every commit copied onto the base: linked to the newest copy.
+            if copies.is_empty() || copies.iter().any(Option::is_none) {
+                return None;
+            }
+            copies.into_iter().flatten().min_by_key(|c| position.get(c.as_str())).cloned()
+        });
+        let (mut found, mut not_yet) = (FOUND.lock().unwrap(), NOT_YET.lock().unwrap());
+        if not_yet.len() > 2000 {
+            not_yet.clear();
+        }
+        for (tip, landed) in missing.iter().zip(landed) {
+            match landed {
+                Some(at) => {
+                    found.insert((repo_key.clone(), tip.to_string()), at);
+                }
+                None => {
+                    not_yet.insert((repo_key.clone(), tip.to_string(), base_tip.to_string()));
+                }
+            }
+        }
+    }
+    let found = FOUND.lock().unwrap();
+    tips.iter()
+        .filter_map(|t| found.get(&(repo_key.clone(), t.clone())).filter(|at| line.set.contains(*at)).map(|at| (at.clone(), t.clone())))
+        .collect()
+}
+
+/// Each base commit's patch id (None: no diff, e.g. empty). A commit never changes, so its id is kept for good; the
+/// ones not known yet are asked in parallel chunks of `log -p --no-walk`.
+fn base_patch_ids(repo: &Path, commits: &[String]) -> Vec<Option<String>> {
+    static KNOWN: LazyLock<Mutex<HashMap<(String, String), Option<String>>>> = LazyLock::new(Mutex::default);
+    let repo_key = repo.to_string_lossy().into_owned();
+    let unknown: Vec<String> = {
+        let known = KNOWN.lock().unwrap();
+        commits.iter().filter(|c| !known.contains_key(&(repo_key.clone(), c.to_string()))).cloned().collect()
+    };
+    let chunks: Vec<&[String]> = unknown.chunks(25).collect();
+    let asked: Vec<Vec<(String, String)>> = par::map(&chunks, |chunk| {
+        let mut args = vec!["log", "--no-walk=unsorted", "-p", "--no-color", "--format=commit %H"];
+        args.extend(chunk.iter().map(String::as_str));
+        patch_ids(&read_opt(&args, repo).unwrap_or_default(), repo)
+    });
+    let mut known = KNOWN.lock().unwrap();
+    let got: HashMap<String, String> = asked.into_iter().flatten().map(|(id, commit)| (commit, id)).collect();
+    for c in &unknown {
+        known.insert((repo_key.clone(), c.clone()), got.get(c).cloned());
+    }
+    commits.iter().map(|c| known.get(&(repo_key.clone(), c.clone())).cloned().flatten()).collect()
+}
+
+/// `git patch-id --stable` over a diff or a `log -p`: (patch id, commit) per patch, in order. Its output is small (one
+/// line per patch), so the whole input goes in before it's read.
+fn patch_ids(patches: &str, repo: &Path) -> Vec<(String, String)> {
+    if patches.trim().is_empty() {
+        return vec![];
+    }
+    git::read_input(&["patch-id", "--stable"], repo, patches)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_once(' ').map(|(id, commit)| (id.to_string(), commit.to_string())))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::How;
     use crate::testutil::Repo;
     use std::collections::HashMap;
+
+    /// A squash merge and a rebase merge are found where they landed on the base; an unmerged branch isn't.
+    #[test]
+    fn landings_find_squash_and_rebase_merges() {
+        let repo = Repo::new("landings");
+        repo.commit("a.txt", "1", "init");
+        repo.git(&["checkout", "-q", "-b", "squashed"]);
+        repo.commit("s.txt", "1", "s one");
+        repo.commit("s.txt", "1\n2", "s two");
+        repo.git(&["checkout", "-q", "-b", "rebased", "main"]);
+        repo.commit("r.txt", "1", "r one");
+        repo.git(&["checkout", "-q", "-b", "open", "main"]);
+        repo.commit("o.txt", "1", "still open");
+        repo.git(&["checkout", "-q", "main"]);
+        repo.git(&["merge", "-q", "--squash", "squashed"]);
+        repo.git(&["commit", "-q", "-m", "feat: squashed (#1)"]);
+        let squash = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
+        repo.git(&["cherry-pick", "rebased"]);
+        let copy = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
+        repo.commit("a.txt", "2", "later on main");
+        let base = repo.git(&["rev-parse", "main"]).trim().to_string();
+        let tip = |b: &str| repo.git(&["rev-parse", b]).trim().to_string();
+        let mut found = super::landings(repo.path(), &base, &["main".into()]);
+        found.sort();
+        let mut expected = vec![(squash, tip("squashed")), (copy, tip("rebased"))];
+        expected.sort();
+        assert_eq!(found, expected);
+    }
 
     /// A card counts the commits the server doesn't have: ahead of its upstream, or all its own if never pushed.
     #[test]

@@ -20,6 +20,7 @@ pub struct GraphRow {
     pub before: Vec<Option<Lane>>,
     pub after: Vec<Option<Lane>>,
     pub is_current: bool, // commit on the checked-out branch: its link to the first parent is thicker
+    pub landed: Vec<String>, // branch tips squashed or rebased into this commit: drawn as merged in (see `compute`)
 }
 
 /// What the web view draws: lanes as `[target, color, flags]` (flags: 1 = the checked-out branch), so the IPC payload carries
@@ -33,10 +34,12 @@ pub struct WireRow {
     pub after: Vec<Option<(i64, usize, u8)>>,
     #[serde(rename = "isCurrent")]
     pub is_current: bool,
-    pub parents: Vec<i64>, // same ids as `target`
+    pub parents: Vec<i64>, // same ids as `target`; then the tips that landed here, linked like merged parents
+    pub landed: bool,      // the very commit a squash or rebase merge landed as: a hollow ring on the base's line
 }
 
-pub fn to_wire<'a>(rows: &'a [GraphRow], commits: &'a [Commit]) -> Vec<WireRow> {
+/// `rings`: the commits squash or rebase merges landed as (not a shown commit standing in for one).
+pub fn to_wire<'a>(rows: &'a [GraphRow], commits: &'a [Commit], rings: &HashSet<String>) -> Vec<WireRow> {
     let mut index: HashMap<&'a str, i64> = commits.iter().enumerate().map(|(i, c)| (c.id.as_str(), i as i64)).collect();
     let mut id = |hash: &'a str| -> i64 {
         let next = -(index.len() as i64) - 1; // unique and negative: never collides with a real index
@@ -53,14 +56,17 @@ pub fn to_wire<'a>(rows: &'a [GraphRow], commits: &'a [Commit]) -> Vec<WireRow> 
             before: lanes(&r.before, &mut id),
             after: lanes(&r.after, &mut id),
             is_current: r.is_current,
-            parents: c.parents.iter().map(|p| id(p)).collect(),
+            parents: c.parents.iter().chain(&r.landed).map(|p| id(p)).collect(),
+            landed: rings.contains(&c.id),
         })
         .collect()
 }
 
 /// `main_chain`: first-parent history of the main branch. Those commits always sit in lane 0 (leftmost)
-/// and no other branch may use that lane.
-pub fn compute(commits: &[Commit], main_chain: &HashSet<String>) -> Vec<GraphRow> {
+/// and no other branch may use that lane. `landed`: base commit -> branch tips squashed or rebased into it; each tip
+/// further down the list is laid out as an extra parent of that commit, so its line comes back like a merge.
+pub fn compute(commits: &[Commit], main_chain: &HashSet<String>, landed: &HashMap<String, Vec<String>>) -> Vec<GraphRow> {
+    let index: HashMap<&str, usize> = commits.iter().enumerate().map(|(i, c)| (c.id.as_str(), i)).collect();
     let reserved = if main_chain.is_empty() { 0 } else { 1 };
     let mut lanes: Vec<Option<Lane>> = vec![None; reserved];
     // Checked-out branch: first-parent walk from HEAD until it reaches main.
@@ -85,8 +91,13 @@ pub fn compute(commits: &[Commit], main_chain: &HashSet<String>) -> Vec<GraphRow
     };
     let tracks = |lanes: &[Option<Lane>], hash: &str| lanes.iter().any(|l| l.as_ref().is_some_and(|l| l.hash == hash));
 
-    for commit in commits {
+    for (row, commit) in commits.iter().enumerate() {
         let before = lanes.clone();
+        // Only tips shown below it: a lane waiting for one already passed would never close.
+        let came_back: Vec<String> = landed
+            .get(&commit.id)
+            .map(|tips| tips.iter().filter(|t| index.get(t.as_str()).is_some_and(|&i| i > row) && !commit.parents.contains(t)).cloned().collect())
+            .unwrap_or_default();
         let is_main = main_chain.contains(&commit.id);
         let column;
         if is_main {
@@ -122,8 +133,8 @@ pub fn compute(commits: &[Commit], main_chain: &HashSet<String>) -> Vec<GraphRow
             _ => lanes[column] = None,
         }
 
-        // Extra parents (merge commits) get a new lane if nobody tracks them yet.
-        for parent in commit.parents.iter().skip(1) {
+        // Extra parents (merge commits, and tips that landed here) get a new lane if nobody tracks them yet.
+        for parent in commit.parents.iter().skip(1).chain(&came_back) {
             if !tracks(&lanes, parent) {
                 let i = free_slot(&mut lanes);
                 lanes[i] = Some(Lane { hash: parent.clone(), color: next_color, current: false });
@@ -134,7 +145,7 @@ pub fn compute(commits: &[Commit], main_chain: &HashSet<String>) -> Vec<GraphRow
         while lanes.len() > reserved && lanes.last() == Some(&None) {
             lanes.pop();
         }
-        rows.push(GraphRow { column, color, before, after: lanes.clone(), is_current: head_chain.contains(&commit.id) });
+        rows.push(GraphRow { column, color, before, after: lanes.clone(), is_current: head_chain.contains(&commit.id), landed: came_back });
     }
     rows
 }
@@ -221,9 +232,32 @@ mod tests {
     fn uncommitted_changes_on_main_take_its_color() {
         let commits = vec![c(WORKTREE_ID, &["m2"], &[], ""), c("m2", &["m1"], &["HEAD -> main"], "two"), c("m1", &[], &[], "init")];
         let chain: HashSet<String> = ["m2", "m1"].iter().map(|s| s.to_string()).collect();
-        let rows = compute(&commits, &chain);
+        let rows = compute(&commits, &chain, &HashMap::new());
         assert_eq!((rows[0].column, rows[0].color), (1, 0), "beside main, curving into it, in main's color");
         assert_eq!(rows[1].column, 0);
+    }
+
+    /// A branch squashed into main: its tip comes back into the squash commit like a merged parent, on its own lane.
+    #[test]
+    fn squashed_tip_links_to_where_it_landed() {
+        let commits = vec![
+            c("s", &["m1"], &["main"], "feat: x (#7)"),
+            c("f2", &["f1"], &["feature"], "two"),
+            c("f1", &["m1"], &[], "one"),
+            c("m1", &[], &[], "init"),
+        ];
+        let chain: HashSet<String> = ["s", "m1"].iter().map(|s| s.to_string()).collect();
+        let landed = HashMap::from([("s".to_string(), vec!["f2".to_string()])]);
+        let rows = compute(&commits, &chain, &landed);
+        assert_eq!(rows[0].landed, ["f2"]);
+        assert_eq!(rows[0].after[1].as_ref().map(|l| l.hash.as_str()), Some("f2"), "a lane opens from the squash down to the tip");
+        assert_eq!(rows[1].column, 1, "the tip sits on that lane");
+        let wire = to_wire(&rows, &commits, &HashSet::from(["s".to_string()]));
+        assert_eq!((wire[0].parents.clone(), wire[0].landed), (vec![3, 1], true));
+        assert!(!to_wire(&rows, &commits, &HashSet::new())[0].landed, "a shown commit standing in for it: a plain dot");
+        // A tip above the commit (never below it in the list) is left alone.
+        let rows = compute(&commits, &chain, &HashMap::from([("f1".to_string(), vec!["f2".to_string()])]));
+        assert!(rows[2].landed.is_empty());
     }
 
     #[test]
@@ -236,7 +270,7 @@ mod tests {
             c("m1", &[], &[], "init"),
         ];
         let chain: HashSet<String> = ["m2", "m1"].iter().map(|s| s.to_string()).collect();
-        let rows = compute(&commits, &chain);
+        let rows = compute(&commits, &chain, &HashMap::new());
         assert_eq!(rows[0].column, 1); // feature beside main
         assert_eq!(rows[1].column, 0);
         assert_eq!(rows[2].column, 1); // merged side gets its own lane

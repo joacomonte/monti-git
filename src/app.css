@@ -28,6 +28,14 @@
   --sidebar: oklch(0.965 0 0);
   --tertiary: oklch(0.65 0 0);
   --quinary: oklch(0.5 0 0 / 0.07); /* faint grey fills: badges, group pills, selection */
+  /* App background (see html/body below): two soft low-chroma glows that breathe slowly and a static grain. */
+  --glow-a: oklch(0.9 0.05 255 / 0.55);
+  --glow-b: oklch(0.92 0.045 320 / 0.45);
+  --grain: 0.035;
+  /* Branch lanes behind everything (BackgroundLanes.svelte): blue to violet like the glows, barely there. */
+  --lane-a: oklch(0.5 0.14 255);
+  --lane-b: oklch(0.5 0.14 320);
+  --lanes: 0.06;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -50,6 +58,12 @@
     --sidebar: oklch(0.17 0 0);
     --tertiary: oklch(0.55 0 0);
     --quinary: oklch(1 0 0 / 0.08);
+    --glow-a: oklch(0.32 0.07 255 / 0.55);
+    --glow-b: oklch(0.3 0.06 320 / 0.4);
+    --grain: 0.045;
+    --lane-a: oklch(0.82 0.09 255);
+    --lane-b: oklch(0.82 0.09 320);
+    --lanes: 0.05;
   }
 }
 
@@ -109,10 +123,25 @@
 @keyframes enter-side { from { opacity: 0; transform: translateX(10px); } }
 @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
 @keyframes enter-fade { from { opacity: 0; } }
+@keyframes glows-breathe { to { transform: translate3d(1.5%, 1%, 0) scale(1.04); opacity: 0.8; } }
 
 @layer base {
   * { @apply border-border outline-ring/50; }
-  html, body { @apply h-full overflow-hidden bg-background text-foreground; font-size: 13px; }
+  html, body { @apply h-full overflow-hidden text-foreground; font-size: 13px; }
+  html { background: var(--background); }
+  /* Soft glows in two corners, on their own fixed layer under everything so they can breathe with transform and opacity only. */
+  body::after {
+    content: ""; position: fixed; inset: -4%; z-index: -2; pointer-events: none;
+    background: radial-gradient(60% 55% at 4% 4%, var(--glow-a), transparent 70%), radial-gradient(55% 60% at 96% 96%, var(--glow-b), transparent 70%);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    body::after { animation: glows-breathe 48s ease-in-out infinite alternate; will-change: transform, opacity; }
+  }
+  /* Film grain: one static noise tile under everything (z-index -1), never animated, never in the way of the pointer. */
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: var(--grain);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
   body { -webkit-user-select: none; user-select: none; cursor: default; }
   /* Pointer on everything clickable, not-allowed when it's disabled. */
   button, [role="button"], [role="checkbox"], [role="tab"], [role="switch"], [role="option"], a, summary, label:has(button, input) { cursor: pointer; }

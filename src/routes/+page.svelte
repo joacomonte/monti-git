@@ -15,6 +15,7 @@
   import UpdateGate from "$lib/components/UpdateGate.svelte";
   import WhatsNew from "$lib/components/WhatsNew.svelte";
   import ActionToast from "$lib/components/ActionToast.svelte";
+  import BackgroundLanes from "$lib/components/BackgroundLanes.svelte";
   import NextStepPrompt from "$lib/components/NextStepPrompt.svelte";
   import LogsPanel from "$lib/components/LogsPanel.svelte";
   import GraphToolbar from "$lib/components/GraphToolbar.svelte";
@@ -53,9 +54,11 @@
     model.autoSync();
     if (e.key === "k" && (e.metaKey || e.ctrlKey) && model.hasSources) { e.preventDefault(); searching = !searching; }
   }} />
+<BackgroundLanes />
 <UpdateGate>
-<div class="grid h-full grid-cols-[220px_1fr] grid-rows-1">
-  <div class="border-r"><Sidebar {model} onsearch={() => (searching = true)} /></div>
+<div class="grid h-full grid-cols-[256px_1fr] grid-rows-1">
+  <!-- The sidebar floats 8px in from the window's edges; that margin still drags the window. -->
+  <div data-tauri-drag-region class="flex min-h-0 p-2"><Sidebar {model} onsearch={() => (searching = true)} /></div>
 
   <main class="relative flex min-w-0 flex-col">
     {#if model.isRefreshing}<div class="refresh-bar" title="Refreshing: checking the repo for anything new"></div>{/if}

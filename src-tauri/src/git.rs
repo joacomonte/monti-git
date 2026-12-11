@@ -54,6 +54,11 @@ pub fn read_opt(args: &[&str], repo: &Path) -> Option<String> {
     run(args, repo).ok()
 }
 
+/// A read that takes `input` on stdin (`patch-id` over a diff); None if it fails.
+pub fn read_input(args: &[&str], repo: &Path, input: &str) -> Option<String> {
+    output(args, repo, Some(input), Kind::Read).ok()
+}
+
 fn output(args: &[&str], repo: &Path, input: Option<&str>, kind: Kind) -> Result<String, String> {
     let out = spawn(args, repo, input, kind)?;
     if !out.status.success() {
