@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.9.2",
+    "changes": [
+      { "kind": "improved", "title": "Branch cards, redesigned", "detail": "Rounded cards tinted with their branch color. Click a tick to do the next step, click the card for its menu, and See N commits to focus it. The branch you're on stands out with a Checked out chip." },
+      { "kind": "new", "title": "Where your merged work is", "detail": "Merged branches say Merged into main, In QA or Live in prod, read from a sibling *-gitops repository. Squash and rebase merges now join main in the graph." },
+      { "kind": "improved", "title": "Floating sidebar and a living background", "detail": "The sidebar floats over one shared background, with favorites as tiles. Behind everything, faint branch lines are born and merge, very slowly." }
+    ]
+  },
+  {
     "version": "1.9.1",
     "changes": [
       { "kind": "improved", "title": "Branch rows that say what's next", "detail": "In the Collapsed view each branch is a compact row: ticks for what's done (committed, pushed, merged), a red mark when it's behind main, and one button for the next step. Check conflicts runs a dry run first, then Bring in. The branch you're on is highlighted." }
