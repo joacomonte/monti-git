@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branch cards · Collapsed · 4 alternativas modernas</title>
+<style>
+  /* Tokens copied from src/app.css (dark theme). */
+  :root {
+    color-scheme: dark;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --background: oklch(0.2 0 0);
+    --foreground: oklch(0.95 0 0);
+    --popover: oklch(0.25 0 0);
+    --primary: oklch(0.65 0.19 255);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.28 0 0);
+    --muted-foreground: oklch(0.7 0 0);
+    --border: oklch(1 0 0 / 10%);
+    --sidebar: oklch(0.17 0 0);
+    --tertiary: oklch(0.55 0 0);
+    --quinary: oklch(1 0 0 / 0.08);
+    --amber: #f5a524;
+    --green: #34c77b;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--sidebar); color: var(--foreground); font: 13px/1.35 var(--font-sans); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  ::selection { background: color-mix(in oklab, var(--primary) 40%, transparent); color: var(--foreground); }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+  * { scrollbar-width: thin; scrollbar-color: oklch(1 0 0 / 0.18) transparent; }
+  svg.i { display: block; flex-shrink: 0; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    button { transition: background-color 0.18s var(--ease), color 0.18s var(--ease), box-shadow 0.18s var(--ease), opacity 0.18s var(--ease), transform 0.18s var(--ease); }
+    button:active { transform: scale(0.96); }
+    .card { transition: background-color 0.18s var(--ease), box-shadow 0.18s var(--ease); }
+  }
+
+  /* Page around the mock. */
+  .page { max-width: 1400px; margin: 0 auto; padding: 22px 28px 64px; }
+  .page h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+  .lead { margin-top: 4px; max-width: 80ch; color: var(--muted-foreground); }
+  .tabs { display: flex; gap: 4px; margin: 16px 0 14px; padding: 3px; width: max-content; border-radius: 10px; background: oklch(1 0 0 / 0.05); box-shadow: inset 0 0 0 1px var(--border); }
+  .tab { height: 30px; padding: 0 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted-foreground); }
+  .tab:hover { color: var(--foreground); background: oklch(0.5 0 0 / 0.1); }
+  .tab[aria-selected="true"] { color: var(--foreground); background: var(--secondary); box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+  .tab b { color: var(--primary); margin-right: 5px; }
+  .variant[hidden] { display: none; }
+  .note { margin-bottom: 14px; max-width: 86ch; line-height: 1.5; color: var(--muted-foreground); }
+  .note strong { color: var(--foreground); font-weight: 600; }
+  .window { overflow: hidden; border-radius: 12px; background: var(--background); box-shadow: 0 0 0 1px var(--border), 0 18px 48px rgb(0 0 0 / 0.45); }
+  .bar { display: flex; height: 44px; align-items: center; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); }
+  .tool { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted-foreground); }
+  .tool:hover { color: var(--foreground); background: oklch(0.5 0 0 / 0.1); }
+  .tool.on { color: var(--primary); }
+
+  /* Graph rows: they touch, so the lane lines stay continuous. */
+  .graph { padding: 4px 0 10px; }
+  .row { display: flex; align-items: center; }
+  .row > svg { flex-shrink: 0; align-self: stretch; }
+  .content { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; padding: 0 14px 0 6px; }
+  .meta-right { margin-left: auto; font-size: 12px; color: var(--tertiary); white-space: nowrap; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 99px; font-size: 12.5px; font-weight: 600;
+    color: color-mix(in oklab, var(--lane) 25%, var(--foreground)); background: color-mix(in oklab, var(--lane) 9%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--lane) 18%, transparent); }
+  .badge:hover { background: color-mix(in oklab, var(--lane) 22%, transparent); }
+
+  /* Shared card shell: no tint at rest, a hairline; the checked-out one gets a wash and ring of its lane. */
+  .card { position: relative; display: flex; flex: 1; max-width: 920px; min-width: 0; align-items: center; border-radius: 12px;
+    background: oklch(1 0 0 / 0.025); box-shadow: inset 0 0 0 1px var(--border); }
+  .card:hover { background: oklch(1 0 0 / 0.045); }
+  .card.head { background: color-mix(in oklab, var(--lane) 8%, var(--background)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--lane) 38%, transparent), 0 4px 14px -6px color-mix(in oklab, var(--lane) 35%, transparent); }
+  .card.head:hover { background: color-mix(in oklab, var(--lane) 11%, var(--background)); }
+  .body { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+  .name { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; font-size: 13.5px; font-weight: 650; letter-spacing: -0.005em; text-align: left; border-radius: 5px; }
+  .name .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name:hover .t { text-decoration: underline; text-decoration-color: oklch(1 0 0 / 0.3); text-underline-offset: 3px; }
+  .name .here { color: var(--lane); }
+  .sub { overflow: hidden; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; color: var(--muted-foreground); }
+  .sub .m { color: var(--tertiary); }
+  .head .sub { color: color-mix(in oklab, var(--lane) 14%, var(--muted-foreground)); }
+
+  /* Actions: one compact "next" button, the rest as quiet icon buttons. */
+  .actions { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
+  .next { display: flex; align-items: center; gap: 6px; height: 28px; margin-right: 6px; padding: 0 11px 0 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .next .n { font-weight: 600; opacity: 0.72; }
+  .next.commit { color: white; background: color-mix(in oklab, var(--primary) 85%, black); box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+  .next.commit:hover { background: var(--primary); }
+  .next.push { color: color-mix(in oklab, var(--primary) 50%, var(--foreground)); background: color-mix(in oklab, var(--primary) 14%, transparent); }
+  .next.push:hover { background: color-mix(in oklab, var(--primary) 24%, transparent); }
+  .next.update { color: var(--amber); background: color-mix(in oklab, var(--amber) 11%, transparent); }
+  .next.update:hover { background: color-mix(in oklab, var(--amber) 20%, transparent); }
+  .next.promote { color: var(--foreground); background: oklch(1 0 0 / 0.06); }
+  .next.promote:hover { background: oklch(1 0 0 / 0.11); }
+  .next.delete { color: var(--green); background: color-mix(in oklab, var(--green) 11%, transparent); }
+  .next.delete:hover { background: color-mix(in oklab, var(--green) 20%, transparent); }
+  .ib { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--tertiary); }
+  .ib:hover { color: var(--foreground); background: oklch(1 0 0 / 0.08); }
+  .ib:active { background: oklch(1 0 0 / 0.12); }
+
+  /* ============ A · Chips ============ */
+  .va .row { height: 88px; }
+  .va .card { height: 76px; gap: 16px; padding: 0 10px 0 16px; }
+  .va .body { gap: 3px; }
+  .va .top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .va .top .when { flex-shrink: 0; font-size: 12px; color: var(--tertiary); }
+  .chips { display: flex; align-items: center; gap: 5px; margin-top: 4px; }
+  .chip { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; height: 21px; padding: 0 8px 0 6px; border-radius: 6px; font-size: 11.5px; font-weight: 550; white-space: nowrap;
+    color: var(--muted-foreground); background: oklch(1 0 0 / 0.045); }
+  .chip.ok svg { color: var(--green); }
+  .chip.todo { color: var(--amber); background: color-mix(in oklab, var(--amber) 12%, transparent); }
+  button.chip.todo:hover { background: color-mix(in oklab, var(--amber) 22%, transparent); }
+  .chip.off { color: var(--tertiary); background: none; box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.09); }
+  .chips .gap { width: 1px; height: 12px; margin: 0 4px; background: oklch(1 0 0 / 0.12); }
+  .va .card .actions .ib { opacity: 0.7; }
+  .va .card:hover .actions .ib, .va .card:focus-within .actions .ib { opacity: 1; }
+
+  /* ============ B · Pipeline ============ */
+  .vb .row { height: 100px; }
+  .vb .card { height: 88px; gap: 16px; padding: 0 10px 0 16px; }
+  .vb .body { gap: 10px; }
+  .vb .top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .vb .top .sub { flex: 1; min-width: 0; }
+  .steps { display: flex; align-items: flex-start; margin-left: -22px; }
+  .step { position: relative; display: flex; width: 86px; flex-direction: column; align-items: center; gap: 4px; border-radius: 8px; padding: 0 0 1px; }
+  .step + .step::before { content: ""; position: absolute; top: 9px; right: calc(50% + 23px); width: calc(100% - 46px); height: 1.5px; border-radius: 2px; background: oklch(1 0 0 / 0.12); }
+  .step.ok.after-ok::before { background: color-mix(in oklab, var(--green) 55%, transparent); }
+  .node { display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 6px; border-radius: 99px; font-size: 10.5px; font-weight: 700; }
+  .step.ok .node { padding: 0; color: var(--green); background: color-mix(in oklab, var(--green) 16%, transparent); }
+  .step.off .node { padding: 0; box-shadow: inset 0 0 0 1.5px oklch(1 0 0 / 0.16); }
+  .step.todo .node { color: var(--amber); background: color-mix(in oklab, var(--amber) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--amber) 40%, transparent); }
+  .step.todo.is-next .node { color: oklch(0.2 0 0); background: var(--amber); box-shadow: 0 1px 6px -1px color-mix(in oklab, var(--amber) 60%, transparent); }
+  .step.todo.is-next.blue .node { color: white; background: color-mix(in oklab, var(--primary) 88%, black); box-shadow: 0 1px 6px -1px color-mix(in oklab, var(--primary) 60%, transparent); }
+  .step.todo.blue:not(.is-next) .node { color: color-mix(in oklab, var(--primary) 55%, var(--foreground)); background: color-mix(in oklab, var(--primary) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent); }
+  .step.go .node { padding: 0; color: var(--primary); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--primary) 60%, transparent); }
+  .slabel { font-size: 11px; font-weight: 550; color: var(--tertiary); white-space: nowrap; }
+  .step.ok .slabel { color: var(--muted-foreground); }
+  .step.todo .slabel { color: var(--amber); }
+  .step.todo.blue .slabel { color: color-mix(in oklab, var(--primary) 50%, var(--foreground)); }
+  .step.go .slabel { color: var(--primary); }
+  button.step:hover .node { filter: brightness(1.15); }
+  button.step:hover .slabel { color: var(--foreground); }
+  button.step:active { transform: none; }
+  button.step:active .node { transform: scale(0.92); }
+
+  /* ============ C · Checklist ============ */
+  .vc .row { height: 62px; }
+  .vc .card { height: 52px; gap: 12px; padding: 0 8px 0 14px; }
+  .vc .body { gap: 5px; }
+  .vc .top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .vc .top .name { flex-shrink: 0; max-width: 58%; font-size: 13px; }
+  .vc .top .sub { flex: 1; min-width: 0; color: var(--tertiary); }
+  .checks { display: grid; grid-template-columns: 112px 104px 112px 52px 60px; align-items: center; }
+  .ck { display: inline-flex; align-items: center; gap: 6px; height: 18px; font-size: 11.5px; font-weight: 550; white-space: nowrap; color: var(--muted-foreground); justify-self: start; border-radius: 4px; }
+  .box { display: grid; place-items: center; width: 13px; height: 13px; border-radius: 4px; }
+  .ck.ok .box { color: oklch(0.2 0 0); background: color-mix(in oklab, var(--green) 85%, black); }
+  .ck.todo { color: var(--amber); }
+  .ck.todo .box { box-shadow: inset 0 0 0 1.5px var(--amber); }
+  .ck.off { color: var(--tertiary); }
+  .ck.off .box { box-shadow: inset 0 0 0 1.5px oklch(1 0 0 / 0.2); }
+  button.ck.todo:hover { color: color-mix(in oklab, var(--amber) 70%, white); }
+  button.ck.todo:hover .box { background: color-mix(in oklab, var(--amber) 25%, transparent); }
+  .vc .next { height: 26px; }
+  .vc .later { display: flex; gap: 2px; opacity: 0; }
+  .vc .card:hover .later, .vc .card:focus-within .later { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) { .vc .later { transition: opacity 0.15s var(--ease); } }
+  @media (hover: none) { .vc .later { opacity: 1; } }
+
+  /* ============ D · Rail ============ */
+  .vd .row { height: 72px; }
+  .vd .card { height: 60px; gap: 14px; padding: 0 10px 3px 16px; overflow: hidden; }
+  .vd .body { gap: 4px; }
+  .vd .top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .vd .top .sub { flex: 1; min-width: 0; color: var(--tertiary); }
+  .summary { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; white-space: nowrap; color: var(--tertiary); }
+  .summary .warn { color: var(--amber); font-weight: 550; }
+  .summary .good { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-weight: 550; }
+  .summary .dot { width: 3px; height: 3px; border-radius: 99px; background: oklch(1 0 0 / 0.25); }
+  .rail { position: absolute; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; height: 9px; align-items: end; }
+  .seg { height: 3px; background: oklch(1 0 0 / 0.09); }
+  .seg:hover { height: 6px; }
+  .seg.ok { background: color-mix(in oklab, var(--green) 75%, transparent); }
+  .seg.todo { background: var(--amber); }
+  @media (prefers-reduced-motion: no-preference) { .seg { transition: height 0.15s var(--ease); } }
+  .vd .actions .ib { opacity: 0.65; }
+  .vd .card:hover .actions .ib, .vd .card:focus-within .actions .ib { opacity: 1; }
+
+  /* Toast. */
+  .toast { position: fixed; left: 50%; bottom: 28px; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 10px; translate: -50% 0;
+    font-size: 12.5px; font-weight: 600; background: var(--popover); box-shadow: 0 0 0 1px var(--border), 0 10px 28px rgb(0 0 0 / 0.5); }
+  .toast[hidden] { display: none; }
+  .toast .k { color: var(--tertiary); font-weight: 500; }
+  .toast code { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
+  @media (prefers-reduced-motion: no-preference) { .toast:not([hidden]) { animation: up 0.22s var(--ease) both; } }
+  @keyframes up { from { opacity: 0; transform: translateY(8px); } }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Branch cards en Collapsed · 4 alternativas modernas</h1>
+  <p class="lead">Menos caja, menos color, acciones que no gritan. Debajo de cada card, los ticks: commiteada, pusheada, al día con main, y en qa / main. Verde = ok, ámbar con número = falta algo, gris = todavía no llegó. Todo es clickeable y muestra qué correría.</p>
+  <div class="tabs" role="tablist" aria-label="Alternativas">
+    <button class="tab" role="tab" id="tab-a" title="A · Chips (#a)" aria-controls="variant-a" aria-selected="true"><b>A</b>Chips</button>
+    <button class="tab" role="tab" id="tab-b" title="B · Pipeline (#b)" aria-controls="variant-b" aria-selected="false" tabindex="-1"><b>B</b>Pipeline</button>
+    <button class="tab" role="tab" id="tab-c" title="C · Checklist (#c)" aria-controls="variant-c" aria-selected="false" tabindex="-1"><b>C</b>Checklist</button>
+    <button class="tab" role="tab" id="tab-d" title="D · Riel (#d)" aria-controls="variant-d" aria-selected="false" tabindex="-1"><b>D</b>Riel</button>
+  </div>
+
+  <section class="variant va" id="variant-a" role="tabpanel" aria-labelledby="tab-a">
+    <p class="note"><strong>A · Chips.</strong> Cada estado es un chip con palabra: check verde si está bien, ámbar con el número si falta algo (y es clickeable: corre esa acción), gris con borde si todavía no llegó a qa/main. Lo más legible sin aprender nada. Fila de 88 px: entran ~10 branches en 900 px (hoy ~9). Lo malo: con 5 chips por fila hay bastante texto repetido.</p>
+    <div class="window"><div class="bar-slot"></div><div class="graph" id="graph-a"></div></div>
+  </section>
+  <section class="variant vb" id="variant-b" role="tabpanel" aria-labelledby="tab-b" hidden>
+    <p class="note"><strong>B · Pipeline.</strong> Los estados como camino: commit → push → update → qa → main. Se ve de un golpe cuánto le falta a cada branch, y el próximo paso es el nodo lleno: lo clickeás y corre. No hay botones aparte salvo Delete cuando ya está todo. Es la más alta (fila de 100 px, ~9 en 900 px) y la que más ancho ocupa.</p>
+    <div class="window"><div class="bar-slot"></div><div class="graph" id="graph-b"></div></div>
+  </section>
+  <section class="variant vc" id="variant-c" role="tabpanel" aria-labelledby="tab-c" hidden>
+    <p class="note"><strong>C · Checklist.</strong> Casillas chicas en columnas de ancho fijo: como todas las filas usan los mismos anchos, bajás la vista por una columna (¿quién no pusheó?) como en una tabla. La más densa: fila de 62 px, ~14 en 900 px. Solo la próxima acción queda a la vista; Focus y el menú aparecen al pasar el mouse.</p>
+    <div class="window"><div class="bar-slot"></div><div class="graph" id="graph-c"></div></div>
+  </section>
+  <section class="variant vd" id="variant-d" role="tabpanel" aria-labelledby="tab-d" hidden>
+    <p class="note"><strong>D · Riel.</strong> La más callada: un riel de 5 segmentos en el borde de abajo de la card y una sola línea que nombra solo lo que falta (o "listo para borrar"). Fila de 72 px, ~12 en 900 px. Lo verde se ve de lejos, pero para saber qué es cada segmento hay que pasar el mouse (tooltip).</p>
+    <div class="window"><div class="bar-slot"></div><div class="graph" id="graph-d"></div></div>
+  </section>
+</div>
+<div class="toast" id="action-toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+// Lucide icons, inline.
+const PATHS = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  checkc: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  down: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
+  upload: '<path d="M12 13v8"/><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="m8 17 4-4 4 4"/>',
+  merge: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
+  pr: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  focus: '<circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  dashed: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>',
+  fold: '<path d="M12 22v-6"/><path d="M12 8V2"/><path d="m15 19-3-3-3 3"/><path d="m15 5-3 3-3-3"/>',
+  list: '<path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+};
+const I = (name, size = 14, sw = 2) => `<svg class="i" width="${size}" height="${size}" viewBox="0 0 24 24" stroke-width="${sw}" aria-hidden="true">${PATHS[name]}</svg>`;
+// Lane palette from GraphCell.svelte; index 0 is main's blue.
+const PALETTE = ["color(display-p3 0.15 0.55 1)", "color(display-p3 1 0.15 0.45)", "color(display-p3 0.05 1 0.5)", "color(display-p3 1 0.65 0)",
+  "color(display-p3 0.65 0.25 1)", "color(display-p3 0 0.9 1)", "color(display-p3 1 0.2 0.9)", "color(display-p3 0.7 1 0)"];
+const soft = (c) => `color-mix(in oklab, ${c} 65%, var(--muted-foreground))`;
+const BASE = "main";
+
+const BRANCHES = [
+  { name: "feat/global/moa-735-notifications-postgresql", color: 3, head: true, changed: 1263, unpushed: 4, behind: 55, qa: false, main: false,
+    subject: "wip(MOA-735): robustness pre-prod, firebase cleanup, sms outbox", author: "Joaquin Montesano", ago: "12m" },
+  { name: "fix/orion-frontend-self-host-material-icons", color: 1, unpushed: 0, behind: 86, qa: false, main: false,
+    subject: "fix(icons): self-host Material Icons, no Google Fonts at runtime", author: "Joaquin Montesano", ago: "30 Nov" },
+  { name: "feat/orion-backend/moa-1158-exports-timescale", color: 2, unpushed: 0, behind: 152, qa: false, main: false,
+    subject: "feat(MOA-1158): exports read from Timescale continuous aggregates", author: "Joaquin Montesano", ago: "26 Nov" },
+  { name: "feat/orion-infinity-web-prod-prep", color: 4, unpushed: 1, behind: 363, qa: false, main: false,
+    subject: "chore(infinity): prod env, build flags and CSP", author: "Joaquin Montesano", ago: "13 Nov" },
+  { name: "feat/moa-1190-apn-bulk-edit", color: 5, unpushed: 0, behind: 0, qa: true, main: false,
+    subject: "feat(MOA-1190): bulk edit APN from the SIM list", author: "Mauricio M.", ago: "9 Dec" },
+  { name: "fix/moa-1120-sim-limits-rounding", color: 6, unpushed: 0, behind: 0, qa: true, main: true,
+    subject: "fix(MOA-1120): round data limits to whole MB", author: "César Ruiz", ago: "5 Dec" },
+];
+const PILLS = [{ pill: "qa", color: 2, ago: "9 Dec", author: "Mauricio M." }, { pill: "main", color: 0, ago: "5 Dec", author: "César Ruiz", base: true }];
+
+const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-");
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** The five ticks, left to right: the path a branch walks until it can be deleted. state: ok | todo (actionable, amber) | off (not there yet). */
+function ticks(b) {
+  const behind = b.main ? 0 : b.behind;
+  return [
+    { k: "commit", act: "commit", state: b.changed ? "todo" : "ok", label: "Committed", step: "Commit", short: b.changed ? `${b.changed} files` : "committed",
+      count: b.changed, todo: `${b.changed} files`,
+      tip: b.changed ? `${plural(b.changed, "changed file")} not committed\nClick: opens the commit form` : b.head ? "Committed: no uncommitted changes" : "Committed: nothing pending (not checked out)" },
+    { k: "push", act: "push", state: b.unpushed ? "todo" : "ok", label: "Pushed", step: "Push", short: b.unpushed ? `${b.unpushed} to push` : "pushed",
+      count: b.unpushed, todo: `${b.unpushed} to push`, icon: "up",
+      tip: b.unpushed ? `${plural(b.unpushed, "commit")} only on this computer\nClick: push to origin` : "Pushed: everything is on the server" },
+    { k: "update", act: "update", state: behind ? "todo" : "ok", label: "Up to date", step: "Update", short: behind ? `${behind} behind` : "up to date",
+      count: behind, todo: `${behind} behind`, icon: "down",
+      tip: behind ? `${behind} commits behind ${BASE}\nTeammates added them after this branch was cut\nClick: merge or rebase to bring them in` : b.main ? `Already in ${BASE}: being behind doesn't matter` : `Up to date with ${BASE}` },
+    { k: "qa", act: null, state: b.qa ? "ok" : "off", label: "qa", step: "qa", short: "qa",
+      tip: b.qa ? "Merged into qa" : "Not in qa yet" },
+    { k: "main", act: b.qa && !b.main ? "promote" : null, state: b.main ? "ok" : "off", label: "main", step: "main", short: "main",
+      tip: b.main ? "Merged into main" : b.qa ? "In qa, not in main yet\nClick: open a PR to main" : "Not in main yet" },
+  ];
+}
+const ACT = {
+  commit: { label: "Commit", icon: "pen", cmd: (b) => `open commit form · ${b.changed} files` },
+  push: { label: "Push", icon: "upload", cmd: (b) => `git push origin ${b.name}` },
+  update: { label: "Update", icon: "merge", cmd: (b) => `git merge ${BASE} into ${b.name} · ${b.behind} commits` },
+  promote: { label: "PR to main", icon: "pr", cmd: (b) => `open PR ${b.name} → main` },
+  delete: { label: "Delete", icon: "trash", cmd: (b) => `git branch -d ${b.name} && git push origin --delete ${b.name}` },
+  focus: { label: "Focus", icon: "focus", cmd: (b) => `focus view · ${b.name}` },
+  more: { label: "More", icon: "more", cmd: (b) => `open branch menu · ${b.name}` },
+  menu: { label: "Menu", icon: "more", cmd: (b) => `open branch menu · ${b.name}` },
+};
+/** The one thing to do next, in order: commit, push, update, promote, delete. */
+function nextOf(b) {
+  const t = ticks(b);
+  const first = t.find((x) => x.state === "todo");
+  if (first) return { kind: first.act, n: first.count };
+  if (b.qa && !b.main) return { kind: "promote" };
+  if (b.qa && b.main) return { kind: "delete" };
+  return null;
+}
+const nextTip = {
+  commit: (b) => `${plural(b.changed, "changed file")} not committed\nClick: opens the commit form`,
+  push: (b) => `${plural(b.unpushed, "commit")} not pushed yet\nClick: sends them to origin, without switching`,
+  update: (b) => `${b.behind} commits behind ${BASE}\nClick: merge or rebase to bring them in`,
+  promote: () => "In qa, not in main yet\nClick: opens a PR to main",
+  delete: () => "Merged into qa and main · safe to delete\nClick: checks with the server, then shows the options",
+};
+
+// One row's slice of the graph: main on lane 0, the branch on lane 1 forking into it (rows touch, so the lines join).
+function graph(b, h) {
+  const x0 = 14, x1 = 32, mid = h / 2, w = 46;
+  const main = soft(PALETTE[0]);
+  let s = `<svg width="${w}" height="${h}" aria-hidden="true"><path d="M${x0} 0L${x0} ${h}" stroke="${main}" stroke-width="2"/>`;
+  if (b.pill) return s + `<circle cx="${x0}" cy="${mid}" r="4.5" fill="${b.base ? main : soft(PALETTE[b.color])}"/></svg>`;
+  const own = b.head ? PALETTE[b.color] : soft(PALETTE[b.color]);
+  s += `<path d="M${x1} ${mid}C${x1} ${(mid + h) / 2} ${x0} ${(mid + h) / 2} ${x0} ${h}" stroke="${own}" stroke-width="${b.head ? 3 : 2}" fill="none"${b.head ? ` style="filter:drop-shadow(0 0 3px ${own})"` : ""}/>`;
+  s += b.head ? `<circle cx="${x1}" cy="${mid}" r="7" fill="${own}" style="filter:drop-shadow(0 0 4px ${own})"/><circle cx="${x1}" cy="${mid}" r="2.6" fill="var(--background)"/>`
+    : `<circle cx="${x1}" cy="${mid}" r="4.5" fill="${own}"/>`;
+  return s + "</svg>";
+}
+const pillRow = (v, p, h) => `<div class="row">${graph(p, h)}<div class="content">
+  <button class="badge" id="${v}-pill-${p.pill}" style="--lane:${PALETTE[p.color]}" data-act="menu" data-branch="${p.pill}" title="${p.base ? "The base: every branch is compared against it" : "Environment branch"}\nClick: branch menu">${p.pill}</button>
+  <span class="meta-right">${esc(p.author)} · ${p.ago}</span></div></div>`;
+
+// Shared pieces.
+const nameBtn = (v, b) => `<button class="name" id="${v}-name-${slug(b.name)}" data-act="menu" data-branch="${esc(b.name)}" title="${esc(b.name)}${b.head ? "\nChecked out" : ""}\nClick: branch menu">${b.head ? `<span class="here">${I("checkc", 14, 2.5)}</span>` : ""}<span class="t">${esc(b.name)}</span></button>`;
+const sub = (b, meta = "full") => `<span class="sub" title="${esc(b.subject)}\n${esc(b.author)} · ${b.ago}">${esc(b.subject)}${meta === "full" ? ` <span class="m">· ${esc(b.author)} · ${b.ago}</span>` : meta === "author" ? ` <span class="m">· ${esc(b.author)}</span>` : ""}</span>`;
+function nextBtn(v, b) {
+  const n = nextOf(b);
+  if (!n) return "";
+  const a = ACT[n.kind];
+  return `<button class="next ${n.kind}" id="${v}-next-${slug(b.name)}" data-act="${n.kind}" data-branch="${esc(b.name)}" title="${nextTip[n.kind](b)}">${I(a.icon, 14)}${a.label}${n.n ? ` <span class="n num">${n.n}</span>` : ""}</button>`;
+}
+const ib = (v, b, kind, tip) => `<button class="ib" id="${v}-${kind}-${slug(b.name)}" data-act="${kind}" data-branch="${esc(b.name)}" title="${tip}" aria-label="${ACT[kind].label}">${I(ACT[kind].icon, 15)}</button>`;
+const focusBtn = (v, b) => ib(v, b, "focus", "Focus view: just this branch, its commits and where it merged");
+const moreBtn = (v, b) => ib(v, b, "more", "More: check out, pull, rename, copy name…");
+const card = (v, b, inner) => `<div class="card${b.head ? " head" : ""}" id="${v}-card-${slug(b.name)}" style="--lane:${PALETTE[b.color]}">${inner}</div>`;
+
+// A · Chips: a word per state, amber ones are buttons.
+function rowA(b) {
+  const t = ticks(b);
+  const chip = (x, i) => {
+    const sep = i === 3 ? `<span class="gap" aria-hidden="true"></span>` : "";
+    if (x.state === "todo") return `${sep}<button class="chip todo num" id="a-tick-${x.k}-${slug(b.name)}" data-act="${x.act}" data-branch="${esc(b.name)}" title="${x.tip}">${x.icon ? I(x.icon, 12, 2.5) : I("pen", 11, 2.5)}${x.todo}</button>`;
+    if (x.state === "ok") return `${sep}<span class="chip ok" title="${x.tip}">${I("check", 12, 3)}${x.label}</span>`;
+    return `${sep}<span class="chip off" title="${x.tip}">${I("dashed", 12, 2.5)}${x.label}</span>`;
+  };
+  return `<div class="row">${graph(b, 88)}<div class="content">${card("a", b, `
+    <div class="body">
+      <div class="top">${nameBtn("a", b)}<span class="when">${b.ago}</span></div>
+      ${sub(b, "author")}
+      <div class="chips">${t.map(chip).join("")}</div>
+    </div>
+    <div class="actions">${nextBtn("a", b)}${focusBtn("a", b)}${moreBtn("a", b)}</div>`)}</div></div>`;
+}
+
+// B · Pipeline: the steps are the actions; the next one is filled.
+function rowB(b) {
+  const t = ticks(b), n = nextOf(b);
+  const steps = t.map((x, i) => {
+    const prevOk = i > 0 && t[i - 1].state === "ok";
+    const blue = x.k === "commit" || x.k === "push";
+    const isNext = n && x.act === n.kind;
+    const cls = `step ${x.state}${prevOk && x.state === "ok" ? " after-ok" : ""}${blue ? " blue" : ""}${isNext ? " is-next" : ""}`;
+    if (x.state === "todo") return `<button class="${cls} go-todo" id="b-step-${x.k}-${slug(b.name)}" data-act="${x.act}" data-branch="${esc(b.name)}" title="${x.tip}"><span class="node num">${x.count}</span><span class="slabel">${x.step}</span></button>`;
+    if (x.act === "promote") return `<button class="step go" id="b-step-${x.k}-${slug(b.name)}" data-act="promote" data-branch="${esc(b.name)}" title="${x.tip}"><span class="node">${I("pr", 11, 2.5)}</span><span class="slabel">PR to main</span></button>`;
+    if (x.state === "ok") return `<span class="${cls}" title="${x.tip}"><span class="node">${I("check", 11, 3.5)}</span><span class="slabel">${x.step}</span></span>`;
+    return `<span class="${cls}" title="${x.tip}"><span class="node"></span><span class="slabel">${x.step}</span></span>`;
+  }).join("");
+  const del = n && n.kind === "delete" ? nextBtn("b", b) : "";
+  return `<div class="row">${graph(b, 100)}<div class="content">${card("b", b, `
+    <div class="body">
+      <div class="top">${nameBtn("b", b)}${sub(b)}</div>
+      <div class="steps">${steps}</div>
+    </div>
+    <div class="actions">${del}${focusBtn("b", b)}${moreBtn("b", b)}</div>`)}</div></div>`;
+}
+
+// C · Checklist: tiny boxes in fixed columns, so a column reads top to bottom.
+function rowC(b) {
+  const t = ticks(b);
+  const ck = (x) => {
+    const box = `<span class="box">${x.state === "ok" ? I("check", 10, 3.5) : ""}</span>`;
+    if (x.state === "todo") return `<button class="ck todo num" id="c-tick-${x.k}-${slug(b.name)}" data-act="${x.act}" data-branch="${esc(b.name)}" title="${x.tip}">${box}${x.short}</button>`;
+    return `<span class="ck ${x.state}" title="${x.tip}">${box}${x.short}</span>`;
+  };
+  return `<div class="row">${graph(b, 62)}<div class="content">${card("c", b, `
+    <div class="body">
+      <div class="top">${nameBtn("c", b)}${sub(b)}</div>
+      <div class="checks">${t.map(ck).join("")}</div>
+    </div>
+    <div class="actions">${nextBtn("c", b)}<span class="later">${focusBtn("c", b)}${moreBtn("c", b)}</span></div>`)}</div></div>`;
+}
+
+// D · Rail: five segments on the bottom edge, one line that names only what's missing.
+function rowD(b) {
+  const t = ticks(b);
+  const todo = t.filter((x) => x.state === "todo").map((x) => `<span class="warn num">${x.k === "commit" ? `${x.count} files to commit` : x.k === "update" ? `${x.count} behind ${BASE}` : x.todo}</span>`);
+  const off = t.filter((x) => x.state === "off").map((x) => x.k);
+  let line;
+  if (!todo.length && !off.length) line = `<span class="good">${I("checkc", 13, 2.5)}Merged into qa and main · safe to delete</span>`;
+  else {
+    const parts = [...todo];
+    if (off.length) parts.push(`<span>${off.length === 2 ? "Not merged yet" : `In qa · not in ${off.join(", ")} yet`}</span>`);
+    if (!todo.length && off.length < 2) parts.unshift(`<span class="good">${I("check", 12, 3)}Committed, pushed, up to date</span>`);
+    line = parts.join(`<span class="dot" aria-hidden="true"></span>`);
+  }
+  const rail = t.map((x) => `<span class="seg ${x.state}" title="${x.label}: ${x.tip}"></span>`).join("");
+  return `<div class="row">${graph(b, 72)}<div class="content">${card("d", b, `
+    <div class="body">
+      <div class="top">${nameBtn("d", b)}${sub(b, "none")}</div>
+      <div class="summary">${line}</div>
+    </div>
+    <div class="actions">${nextBtn("d", b)}${focusBtn("d", b)}${moreBtn("d", b)}</div>
+    <div class="rail" aria-label="Commit, push, update, qa, main">${rail}</div>`)}</div></div>`;
+}
+
+const bar = (v) => `<div class="bar">
+  <button class="tool" id="${v}-tool-all" data-act="tool" data-branch="All commits" title="Every commit, one row each">${I("list", 15)}All</button>
+  <button class="tool on" id="${v}-tool-collapsed" data-act="tool" data-branch="Collapsed" title="One card per branch">${I("fold", 15)}Collapsed</button>
+  <span style="flex:1"></span>
+  <button class="tool" id="${v}-tool-fetch" data-act="tool" data-branch="git fetch --all --prune" title="Fetch from origin">${I("refresh", 14)}Fetch</button></div>`;
+
+const HEIGHTS = { a: 88, b: 100, c: 62, d: 72 };
+const RENDER = { a: rowA, b: rowB, c: rowC, d: rowD };
+for (const v of Object.keys(RENDER)) {
+  const panel = document.getElementById(`variant-${v}`);
+  panel.querySelector(".bar-slot").outerHTML = bar(v);
+  document.getElementById(`graph-${v}`).innerHTML = BRANCHES.map(RENDER[v]).join("") + PILLS.map((p) => pillRow(v, p, 44)).join("");
+}
+
+// Clicks: show what would run.
+const toast = document.getElementById("action-toast");
+let hide;
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const kind = el.dataset.act, name = el.dataset.branch;
+  const b = BRANCHES.find((x) => x.name === name) ?? { name };
+  const cmd = kind === "tool" ? name : ACT[kind].cmd(b);
+  toast.innerHTML = `<span class="k">Would run:</span><code>${esc(cmd)}</code>`;
+  toast.hidden = false;
+  clearTimeout(hide);
+  hide = setTimeout(() => (toast.hidden = true), 2400);
+});
+
+// Tabs with #a..#d deep links and arrow keys.
+const tabs = [...document.querySelectorAll(".tab")];
+function pick(tab, focus = true) {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+  }
+  if (focus) tab.focus();
+  history.replaceState(null, "", `#${tab.id.slice(-1)}`);
+}
+tabs.forEach((t, k) => {
+  t.addEventListener("click", () => pick(t));
+  t.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") pick(tabs[(k + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]);
+  });
+});
+const start = tabs.find((t) => location.hash.length === 2 && t.id === `tab-${location.hash.slice(1)}`);
+if (start) pick(start, false);
+addEventListener("hashchange", () => { const t = tabs.find((x) => x.id === `tab-${location.hash.slice(1)}`); if (t) pick(t, false); });
+</script>
+</body>
+</html>

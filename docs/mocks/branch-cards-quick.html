@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branch cards · quick actions</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1); /* same ease as src/app.css */
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    /* Darker than the app's dark theme: near-black, surfaces separated by lightness, not borders. */
+    --bg: oklch(0.135 0 0);
+    --s1: oklch(0.17 0 0);
+    --s2: oklch(0.205 0 0);
+    --s3: oklch(0.245 0 0);
+    --line: oklch(1 0 0 / 0.07);
+    --fg: oklch(0.96 0 0);
+    --fg2: oklch(0.7 0 0);   /* secondary text, >= 4.5:1 on --s2 */
+    --fg3: oklch(0.5 0 0);   /* rings and non-text marks only, >= 3:1 on --s1 */
+    --neon: #3dff8f;
+    --neon: oklch(0.89 0.235 150); /* the only color that pops: done */
+    --neon-ink: oklch(0.16 0.03 150);
+    --red: oklch(0.68 0.2 25);        /* "unsynced" mark on near-black */
+    --red-ink: oklch(0.42 0.17 25);   /* the same mark on the neon row */
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { margin: 0; color: var(--fg); font: 14px/1.45 var(--font-sans); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+  ::selection { background: var(--neon); color: var(--neon-ink); }
+  * { scrollbar-width: thin; scrollbar-color: var(--s3) transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--s3); border-radius: 10px; border: 3px solid var(--bg); }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+  :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 8px; }
+  .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  svg { display: block; flex: none; }
+
+  .page { max-width: 1240px; margin: 0 auto; padding: 56px 40px 120px; }
+  h1 { font-size: 28px; line-height: 1.15; letter-spacing: -0.025em; font-weight: 600; margin: 0 0 10px; text-wrap: balance; }
+  .lead { color: var(--fg2); margin: 0 0 32px; max-width: 68ch; font-size: 15px; }
+  .lead b { color: var(--fg); font-weight: 500; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 28px; padding: 4px; background: var(--s1); border-radius: 12px; width: fit-content; }
+  .tab { padding: 7px 14px; border-radius: 8px; color: var(--fg2); font-weight: 500; transition: background .15s var(--ease), color .15s var(--ease); }
+  .tab b { font-family: var(--font-mono); font-weight: 500; margin-right: 8px; color: var(--fg3); }
+  .tab:hover { color: var(--fg); background: var(--s2); }
+  .tab:active { transform: translateY(1px); }
+  .tab[aria-selected="true"] { background: var(--s3); color: var(--fg); }
+  .tab[aria-selected="true"] b { color: var(--neon); }
+
+  .note { color: var(--fg2); margin: 0 0 28px; max-width: 74ch; }
+  .note strong { color: var(--fg); font-weight: 600; }
+
+  /* Toolbar shared by every variant */
+  .toolbar { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  .toolbar .title { font-size: 15px; font-weight: 600; }
+  .toolbar .count { color: var(--fg2); }
+  .toolbar .sp { flex: 1; }
+  .toolbar .base { color: var(--fg2); display: flex; align-items: center; gap: 6px; }
+
+  /* Name: folder muted above, leaf in full weight */
+  .bname { display: flex; flex-direction: column; min-width: 0; }
+  .bname .dir { color: var(--fg2); font-size: 12px; font-family: var(--font-mono); letter-spacing: -0.01em; }
+  .bname .leaf { font-weight: 600; font-size: 15px; letter-spacing: -0.012em; overflow-wrap: anywhere; line-height: 1.3; }
+  .lane { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in oklab, var(--c) 70%, var(--fg3)); flex: none; }
+  .here { display: inline-flex; align-items: center; gap: 6px; color: var(--fg2); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .here i { width: 6px; height: 6px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 3px oklch(1 0 0 / 0.1); }
+  .msg { color: var(--fg2); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .msg .who { color: var(--fg2); white-space: nowrap; }
+
+  /* The checklist */
+  .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ck { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 8px; font-size: 13px; min-height: 30px; }
+  .ck .lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ck .d { color: var(--fg2); font-size: 12px; white-space: nowrap; }
+  .ck.ok .lbl { color: var(--fg); }
+  .ck.todo .lbl { color: var(--fg2); }
+  .ck.todo .go { display: none; align-items: center; gap: 4px; color: var(--fg); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .ck.todo:hover, .ck.todo:focus-visible { background: var(--s2); }
+  .ck.todo:hover .d, .ck.todo:focus-visible .d { display: none; }
+  .ck.todo:hover .go, .ck.todo:focus-visible .go { display: inline-flex; }
+  .ck.todo:hover .ring, .ck.todo:focus-visible .ring { stroke: var(--fg2); }
+  .ck.todo:active { background: var(--s3); }
+  .ring { stroke: var(--fg3); transition: stroke .15s var(--ease); }
+  .tick circle { fill: var(--neon); }
+  .tick path { stroke: var(--neon-ink); stroke-dasharray: 12; stroke-dashoffset: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .in .tick path { animation: draw .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms + 80ms); }
+    .in .tick circle { animation: pop .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+  }
+  @keyframes draw { from { stroke-dashoffset: 12; } }
+  @keyframes pop { from { transform: scale(.7); } }
+  .tick circle { transform-origin: 8px 8px; }
+
+  /* Actions */
+  .primary { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--s3); color: var(--fg); font-size: 13px; font-weight: 500; white-space: nowrap; transition: background .15s var(--ease); }
+  .primary .n { color: var(--fg2); }
+  .primary:hover { background: oklch(0.29 0 0); }
+  .primary:active { background: oklch(0.32 0 0); transform: translateY(1px); }
+  .ib { width: 30px; height: 30px; display: inline-grid; place-items: center; border-radius: 8px; color: var(--fg2); transition: background .15s var(--ease), color .15s var(--ease), opacity .15s var(--ease); }
+  .ib:hover { background: var(--s3); color: var(--fg); }
+  .ib:active { background: oklch(0.29 0 0); }
+  .actions { display: flex; align-items: center; gap: 4px; }
+  .actions .sp { flex: 1; }
+  .hover-only { opacity: 0; }
+  :is(.card, .grow):is(:hover, :focus-within) .hover-only { opacity: 1; }
+  @media (hover: none) { .hover-only { opacity: 1; } }
+
+  /* A · Tiles */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .card { background: var(--s1); border-radius: 14px; padding: 16px 18px 12px; display: flex; flex-direction: column; gap: 12px; transition: background .2s var(--ease); }
+  .card:hover { background: oklch(0.185 0 0); }
+  .card.head { box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.13); }
+  .card .top { display: flex; align-items: flex-start; gap: 10px; }
+  .card .top .lane { margin-top: 23px; }
+  .card .top .bname { flex: 1; }
+  .card .actions { margin-top: auto; padding-top: 0; }
+
+  /* Dense checklist (B of branch-cards-checklist.html) */
+  .mk { flex: none; }
+  .mk.check path { stroke: var(--neon); }
+  .mk.dash path { stroke: var(--fg3); }
+  .mk.spin circle { stroke: var(--fg2); transform-origin: 6px 6px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .mk.spin circle { animation: spin .8s linear infinite; }
+    .in .ck.ok .mk.check path { stroke-dasharray: 12; animation: draw .45s var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+    .repaint .ck.ok:not(.landed) .mk.check path { animation: none; }
+    .ck.landed .mk.check path, .res .mk.check path { stroke-dasharray: 12; animation: draw .45s var(--ease) both; }
+    .sub, .qa-note > * { animation: rise .25s var(--ease) both; }
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes rise { from { transform: translateY(-3px); } }
+  .checks.dense { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .checks.dense .ck { display: flex; align-items: center; min-height: 18px; padding: 0 6px; margin: 0 -6px; gap: 7px; font-size: 12.5px; line-height: 18px; border-radius: 5px; }
+  .checks.dense .ck .lbl { flex: none; }
+  .checks.dense .ck.ok .lbl { color: var(--fg); }
+  .checks.dense .ck.todo .lbl { color: var(--fg2); }
+  .checks.dense .ck .d { font-size: 11.5px; color: var(--fg2); white-space: nowrap; }
+  .checks.dense .ck.todo:not(.passive):hover, .checks.dense .ck.todo:focus-within { background: var(--s2); }
+  .checks.dense .ck.todo:hover .mk.dash path, .checks.dense .ck.todo:focus-within .mk.dash path { stroke: var(--fg); }
+  .muted { color: var(--fg2); }
+  .ck .sp { flex: 1; }
+
+  /* Text links: the only "buttons" in a row */
+  .tl { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 500; color: var(--fg); padding: 0 5px; margin: 0 -1px; border-radius: 4px; line-height: 18px; white-space: nowrap; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color .15s var(--ease), background .15s var(--ease); }
+  .tl:hover { text-decoration-color: currentColor; }
+  .tl:active { background: var(--s3); }
+  .tl.quiet { color: var(--fg2); font-weight: 400; }
+  .tl.quiet:hover { color: var(--fg); }
+  .tl[aria-disabled="true"], .primary[aria-disabled="true"] { color: var(--fg3); cursor: not-allowed; text-decoration: none; }
+  .primary[aria-disabled="true"] { background: var(--s2); }
+  .primary.ghost { background: transparent; color: var(--fg2); gap: 6px; }
+  .tl svg { opacity: .7; }
+
+  /* A: link at the right edge, shown on row hover/focus */
+  #variant-a .ck.todo:not(.live) .tl { opacity: 0; }
+  #variant-a .ck.todo:hover .tl, #variant-a .ck.todo:focus-within .tl { opacity: 1; }
+  @media (hover: none) { #variant-a .ck.todo .tl { opacity: 1; } }
+
+  /* B: tiny icon right after the count, always there */
+  .tib { width: 18px; height: 18px; display: inline-grid; place-items: center; border-radius: 4px; color: var(--fg2); margin-left: -2px; transition: background .15s var(--ease), color .15s var(--ease); }
+  .tib:hover { background: var(--s3); color: var(--fg); }
+  .tib:active { background: oklch(0.29 0 0); }
+
+  /* Result line under a row (A, B) or as the next line (C) */
+  .sub { list-style: none; }
+  .res { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; font-size: 11.5px; line-height: 18px; padding: 0 0 2px 18px; min-height: 18px; }
+  .res.inline { padding: 0; flex: 1; justify-content: flex-start; }
+  .res .tl:first-of-type { margin-left: auto; }
+  .files { list-style: none; margin: 0 0 2px; padding: 0 0 0 18px; font-size: 11px; color: var(--fg2); line-height: 16px; }
+  .files li::before { content: ""; display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: var(--fg3); margin: 0 7px 2px 1px; vertical-align: middle; }
+
+  /* C · list rows: name / subject / stacked steps in one block | next step | icons. Every row is 84px: the stack
+     reserves its max (3 lines), so nothing in the flow changes a row's height. The next-step column shrinks to 140px. */
+  .listc { display: flex; flex-direction: column; }
+  .card.crow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 6px; height: 84px; padding: 0 8px 0 14px; border-radius: 0; background: transparent; box-shadow: inset 0 -1px 0 var(--line); }
+  .card.crow:hover { background: var(--s1); }
+  .crow .who { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+  .crow .who .lane { margin-top: 6px; }
+  .crow .txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .crow .nm { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; line-height: 18px; }
+  .crow .nm .leaf { font-weight: 600; font-size: 13.5px; letter-spacing: -0.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+  .crow .nm .dir { color: var(--fg2); font-size: 11px; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 0; } /* the folder only takes what the name leaves */
+  .crow .sub1 { color: var(--fg2); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .checks.stack { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 0; height: 36px; white-space: nowrap; }
+  .checks.stack .ck { display: flex; align-items: center; width: auto; min-height: 0; margin: 0; padding: 0; gap: 5px; font-size: 11px; line-height: 12px; }
+  .checks.stack .mk { width: 10px; height: 10px; }
+  .mk.xmark path { stroke: var(--red); }
+  .crow.head .mk.xmark path { stroke: var(--red-ink); }
+  .checks.stack .ck .lbl { flex: none; }
+  .checks.stack .ck.ok .lbl { color: var(--fg); }
+  .checks.stack .ck.todo .lbl { color: var(--fg2); }
+  .checks.stack .ck .d { font-size: 10.5px; color: var(--fg2); }
+  .checks.stack .ck .d:empty { display: none; }
+  .crow .nx { min-width: 0; }
+  /* The quick action: the row's primary element. A small result line sits above it, its 16px always reserved. */
+  .qa-col { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .qa-note { display: flex; align-items: center; gap: 5px; height: 16px; font-size: 11.5px; white-space: nowrap; }
+  .qa-main { display: flex; align-items: center; gap: 8px; }
+  /* Translucent wash like the app's Focus tile (CommitList .bcard.head .tile): white on dark rows, black on the neon one.
+     The action is a step stronger than Focus/⋯. */
+  .qpill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 14px; border-radius: 12px; background: rgb(255 255 255 / 0.12); color: white; font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: background .2s var(--ease), transform .2s var(--ease); }
+  .qpill svg { opacity: .75; }
+  .qpill:hover { background: rgb(255 255 255 / 0.2); }
+  .qpill:active { transform: scale(0.96); }
+  .qpill.quiet { background: rgb(255 255 255 / 0.06); font-weight: 500; }
+  .qpill.quiet:hover { background: rgb(255 255 255 / 0.12); }
+  .qpill[aria-disabled="true"] { background: rgb(255 255 255 / 0.05); color: var(--fg3); cursor: not-allowed; transform: none; }
+  .qpill.busy { background: transparent; color: var(--fg2); font-weight: 500; gap: 7px; cursor: default; transform: none; }
+  /* Focus / ⋯: the same wash and radius as the action, square, a step weaker at rest. Bottom-aligned with the action
+     (the 19px above it is the action's reserved result line). */
+  .crow .who { margin-right: 14px; }
+  .crow .actions { justify-content: flex-end; gap: 6px; align-self: center; margin-top: 19px; }
+  .crow .qicon { width: 32px; height: 32px; border-radius: 12px; display: inline-grid; place-items: center; color: var(--fg2); background: rgb(255 255 255 / 0.06); transition: background .2s var(--ease), color .2s var(--ease), opacity .15s var(--ease), transform .2s var(--ease); }
+  .crow .qicon:hover { background: rgb(255 255 255 / 0.12); color: white; }
+  .crow .qicon:active { transform: scale(0.96); }
+  .crow.head .qpill { background: rgb(0 0 0 / 0.12); color: var(--neon-ink); }
+  .crow.head .qpill:hover { background: rgb(0 0 0 / 0.2); }
+  .crow.head .qpill.quiet { background: rgb(0 0 0 / 0.06); }
+  .crow.head .qpill[aria-disabled="true"] { background: rgb(0 0 0 / 0.05); color: var(--ink3); }
+  .crow.head .qpill.busy { background: transparent; color: var(--neon-ink); }
+  .crow.head .qicon { color: var(--neon-ink); background: rgb(0 0 0 / 0.06); }
+  .crow.head .qicon:hover { background: rgb(0 0 0 / 0.12); color: var(--neon-ink); }
+  .crow.head .qa-note { color: var(--neon-ink); }
+  /* Next step: no box, two 16px lines (label, then result); idle is one line, centered in the same 34px. */
+  @media (max-width: 1000px) { .card.crow { gap: 0 12px; } }
+
+  /* C · the checked-out branch: the whole row in neon, everything on it in near-black ink. */
+  .card.crow.head { background: var(--neon); box-shadow: none; border-radius: 10px; color: var(--neon-ink); --ink2: color-mix(in oklab, var(--neon-ink) 78%, var(--neon)); --ink3: color-mix(in oklab, var(--neon-ink) 55%, var(--neon)); }
+  .card.crow.head:hover { background: color-mix(in oklab, var(--neon) 92%, black); }
+  .crow.head .lane { background: var(--neon-ink); }
+  .crow.head .nm .leaf, .crow.head .checks.stack .ck.ok .lbl, .crow.head .tl, .crow.head .ib { color: var(--neon-ink); }
+  .crow.head :is(.nm .dir, .sub1, .checks.stack .ck.todo .lbl, .checks.stack .ck .d, .muted, .tl.quiet) { color: var(--ink2); }
+  .crow.head .mk.check path { stroke: var(--neon-ink); }
+  .crow.head .mk.dash path { stroke: var(--ink3); }
+  .crow.head .mk.spin circle { stroke: var(--neon-ink); }
+  .crow.head .tl[aria-disabled="true"] { color: var(--ink3); }
+  .crow.head .ib:hover, .crow.head .tl:active { background: color-mix(in oklab, var(--neon-ink) 14%, transparent); }
+  .crow.head :focus-visible { outline-color: var(--neon-ink); }
+  .crow.head ::selection { background: var(--neon-ink); color: var(--neon); }
+  /* Toast */
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-radius: 12px; background: var(--s3); box-shadow: 0 10px 30px -6px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4); max-width: min(92vw, 760px); font-size: 13px; z-index: 10; }
+  .toast[hidden] { display: none; }
+  .toast .k { color: var(--fg2); white-space: nowrap; }
+  .toast code { font-family: var(--font-mono); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (prefers-reduced-motion: no-preference) { .toast:not([hidden]) { animation: up .25s var(--ease) both; } }
+  @keyframes up { from { opacity: 0; transform: translate(-50%, 8px); } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Branch cards, acciones rápidas</h1>
+  <p class="lead">Sobre la Densa: cada fila que falta trae su acción chiquita. Para traer cambios (de <b>main</b> o de <b>origin</b>) primero un chequeo de conflictos en seco, el resultado aparece en la misma fila, y de ahí seguís: traer, o traer y resolver. Todo es clickeable de punta a punta con tiempos falsos; ↻ arriba a la derecha reinicia la pestaña.</p>
+
+  <div class="tabs" role="tablist" aria-label="Alternativas">
+    <button class="tab" role="tab" id="tab-a" title="A · Link al hover (#a)" aria-controls="variant-a" aria-selected="true"><b>A</b>Link al hover</button>
+    <button class="tab" role="tab" id="tab-b" title="B · Iconito (#b)" aria-controls="variant-b" aria-selected="false" tabindex="-1"><b>B</b>Iconito</button>
+    <button class="tab" role="tab" id="tab-c" title="C · Línea de próximo paso (#c)" aria-controls="variant-c" aria-selected="false" tabindex="-1"><b>C</b>Próximo paso</button>
+  </div>
+
+  <section id="variant-a" role="tabpanel" aria-labelledby="tab-a">
+    <p class="note"><strong>A · Link al hover.</strong> Pasás el mouse por la fila y aparece la acción en texto en el borde derecho ("Check conflicts →"). Cero ruido en reposo. Lo malo: no se ve que existe hasta que pasás por encima.</p>
+    <div class="slot"></div>
+  </section>
+  <section id="variant-b" role="tabpanel" aria-labelledby="tab-b" hidden>
+    <p class="note"><strong>B · Iconito.</strong> Un ícono de 18 px pegado al número, siempre visible; el nombre de la acción va en el tooltip. Se descubre solo. Lo malo: hay que aprender 5 íconos y suma un poco de ruido gris.</p>
+    <div class="slot"></div>
+  </section>
+  <section id="variant-c" role="tabpanel" aria-labelledby="tab-c" hidden>
+    <p class="note"><strong>C · Próximo paso.</strong> Una fila de 84 px por branch: nombre, commit y debajo los pasos apilados (solo el último hecho, lo que falta de commit/push, y ✕ rojo si está atrás de main); a la derecha la acción como botón, con el resultado del chequeo en una línea chica arriba. La branch en la que estás va en verde fluo. La fila nunca cambia de alto. Lo malo: de a un paso; para saltar a otro (ej. PR) usás el menú.</p>
+    <div class="slot"></div>
+  </section>
+</div>
+<div class="toast" id="action-toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+const BASE = "main";
+const PALETTE = ["oklch(0.66 0.17 255)", "oklch(0.68 0.2 350)", "oklch(0.66 0.17 290)", "oklch(0.75 0.13 210)", "oklch(0.7 0.15 320)", "oklch(0.72 0.08 240)", "oklch(0.7 0.14 20)"];
+// `origin`: commits on origin/<branch> this copy doesn't have. `sim`: what the fake dry runs answer
+// (shape of Advice from update_advice: mergeConflicts files, recommended method; `blocked`: uncommitted changes in the way).
+const BRANCHES = [
+  { name: "feat/global/moa-735-notifications-postgresql", color: 0, head: true, changed: 1263, unpushed: 4, origin: 0, behind: 55, qa: false, main: false,
+    subject: "wip(MOA-735): robustness pre-prod, firebase cleanup, sms outbox", author: "Joaquin Montesano", ago: "12m",
+    sim: { update: { files: [], method: "merge" } } },
+  { name: "fix/orion-frontend-self-host-material-icons", color: 1, unpushed: 0, origin: 0, behind: 86, qa: false, main: false,
+    subject: "fix(icons): self-host Material Icons, no Google Fonts at runtime", author: "Joaquin Montesano", ago: "30 Nov",
+    sim: { update: { files: [], method: "rebase" } } },
+  { name: "feat/orion-backend/moa-1158-exports-timescale", color: 2, unpushed: 0, origin: 0, behind: 152, qa: false, main: false,
+    subject: "feat(MOA-1158): exports read from Timescale continuous aggregates", author: "Joaquin Montesano", ago: "26 Nov",
+    sim: { update: { files: ["src/main/java/co/orion/export/ExportService.java", "src/main/resources/application.yml"], method: "merge" } } },
+  { name: "feat/orion-infinity-web-prod-prep", color: 3, unpushed: 1, origin: 2, behind: 363, qa: false, main: false,
+    subject: "chore(infinity): prod env, build flags and CSP", author: "Joaquin Montesano", ago: "13 Nov",
+    sim: { pull: { files: [] }, update: { files: [], method: "merge" } } },
+  { name: "feat/moa-1190-apn-bulk-edit", color: 4, unpushed: 0, origin: 3, behind: 0, qa: true, main: false,
+    subject: "feat(MOA-1190): bulk edit APN from the SIM list", author: "Mauricio M.", ago: "9 Dec", sim: {} },
+  { name: "fix/moa-1120-sim-limits-rounding", color: 5, unpushed: 0, origin: 0, behind: 0, qa: true, main: true,
+    subject: "fix(MOA-1120): round data limits to whole MB", author: "César Ruiz", ago: "5 Dec", sim: {} },
+];
+
+const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-");
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const split = (name) => { const i = name.lastIndexOf("/"); return { dir: name.slice(0, i + 1), leaf: name.slice(i + 1) }; };
+const base = (p) => p.split("/").pop();
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const CHECK_MS = 800, WORK_MS = 900;
+
+const PATHS = {
+  more: '<circle cx="3.5" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.1" fill="currentColor" stroke="none"/>',
+  focus: '<path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/><circle cx="8" cy="8" r="1.8"/>',
+  arrow: '<path d="M3.5 8h9M9 4.5 12.5 8 9 11.5"/>',
+  refresh: '<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3"/>',
+  branch: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-3 3-6.5 4.2"/>',
+  pen: '<path d="M10.5 2.5l3 3L6 13H3v-3z"/>',
+  up: '<path d="M8 13V3M4 7l4-4 4 4"/>',
+  down: '<path d="M8 3v10M4 9l4 4 4-4"/>',
+  scan: '<path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3M5 8h6"/>',
+  pr: '<circle cx="4" cy="4" r="1.5"/><circle cx="4" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><path d="M4 5.5v5M12 10.5V7a2 2 0 0 0-2-2H7M8.5 3.5 7 5l1.5 1.5"/>',
+  merge: '<circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="8" r="1.5"/><path d="M4 5v6M4 5c0 3 3 3 6.5 3"/>',
+  chev: '<path d="M6 4l4 4-4 4"/>',
+};
+const I = (k, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[k]}</svg>`;
+const CHECK = () => `<svg class="mk check" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.4l2.6 2.6L10 3.4" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+/* C: not in sync with main. */
+const XMARK = () => `<svg class="mk xmark" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.2 3.2l5.6 5.6M8.8 3.2l-5.6 5.6" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+const DASH = () => `<svg class="mk dash" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 6h5" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+const SPIN = () => `<svg class="mk spin" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.3" fill="none" stroke-width="1.6" stroke-dasharray="14 40" stroke-linecap="round"/></svg>`;
+
+// Per-variant copy of the data, so finishing a flow in one tab doesn't change the others.
+const STATE = {};
+const fresh = () => BRANCHES.map((b) => ({ ...b, sim: structuredClone(b.sim), flow: {}, open: {} }));
+const data = (v) => (STATE[v] ??= fresh());
+const find = (v, name) => data(v).find((b) => b.name === name);
+
+/** The six rows, top to bottom. `pulled` = origin/<branch> has nothing this copy lacks. */
+function rows(b) {
+  const behind = b.main ? 0 : b.behind;
+  return [
+    { k: "commit", ok: !b.changed, label: "Committed", d: `${b.changed} files`, tip: b.changed ? `${plural(b.changed, "changed file")} not committed` : "Committed: nothing pending" },
+    { k: "push", ok: !b.unpushed, label: "Pushed", d: `${b.unpushed} to push`, tip: b.unpushed ? `${plural(b.unpushed, "commit")} only on this computer` : "Pushed: everything is on origin" },
+    { k: "pull", ok: !b.origin, label: "Pulled", d: `${b.origin} on origin`, tip: b.origin ? `${plural(b.origin, "new commit")} on origin/${base(b.name)} that this copy doesn't have${b.unpushed ? `\nYou also have ${b.unpushed} unpushed: diverged, a plain pull can't fast-forward` : "\nFast-forward: nothing to conflict"}` : `Pulled: nothing new on origin/${base(b.name)}` },
+    { k: "update", ok: !behind, label: "Synced", d: `${behind} behind`, tip: behind ? `Synced = up to date with ${BASE}\n${behind} commits on ${BASE} this branch doesn't have` : `Synced: up to date with ${BASE}` },
+    { k: "qa", ok: b.qa, label: "qa", d: b.pr?.qa ? "PR open" : "not yet", tip: b.qa ? "Merged into qa" : "Not in qa yet" },
+    { k: "main", ok: b.main, label: "main", d: b.pr?.main ? "PR open" : "not yet", tip: b.main ? `Merged into ${BASE}` : `Not in ${BASE} yet` },
+  ];
+}
+/** Pull needs a dry run only when the copy diverged; a fast-forward can't conflict. */
+const needsCheck = (b, k) => k === "update" || (k === "pull" && b.unpushed > 0);
+
+/** The quick action of a not-done row in its current phase: one main step, maybe one quieter step. */
+function quick(b, r) {
+  const f = b.flow[r.k] ?? { phase: "idle" };
+  const leaf = base(b.name);
+  if (r.k === "commit") return f.phase === "working" ? { busy: `Committing ${b.changed} files…` } : { main: { label: "Commit", icon: "pen", tip: "Opens the commit form with every change staged", cmd: `open commit form · ${b.changed} files` } };
+  if (r.k === "push") return f.phase === "working" ? { busy: `Pushing ${b.unpushed}…` } : { main: { label: `Push ${b.unpushed}`, icon: "up", tip: `git push origin ${leaf}${b.origin ? "\nOrigin has commits you don't: it will be refused, pull first" : ""}`, cmd: `git push origin ${b.name}` } };
+  if (r.k === "qa" || r.k === "main") {
+    if (b.pr?.[r.k]) return { main: { label: "View", icon: "pr", tip: `Open the PR to ${r.k} on GitHub`, cmd: `gh pr view ${b.name} --web` } };
+    return f.phase === "working" ? { busy: `Opening PR to ${r.k}…` } : { main: { label: "PR", icon: "pr", tip: `Open a PR ${leaf} → ${r.k}`, cmd: `gh pr create --base ${r.k} --head ${b.name}` } };
+  }
+  // pull / update
+  const into = r.k === "pull" ? `origin/${leaf}` : BASE;
+  const n = r.k === "pull" ? b.origin : b.behind;
+  const sim = b.sim[r.k];
+  if (r.k === "pull" && !needsCheck(b, "pull")) return f.phase === "working" ? { busy: `Pulling ${n}…` } : { main: { label: `Pull ${n}`, icon: "down", tip: `Fast-forwards ${leaf} to origin/${leaf}, without switching\nNever merges or overwrites`, cmd: `git fetch && git merge --ff-only origin/${leaf} (on ${leaf})` } };
+  switch (f.phase) {
+    case "idle": return { main: { label: "Check conflicts", icon: "scan", tip: `Dry run in memory: would bringing ${into} into ${leaf} conflict?\nChanges nothing`, cmd: `dry run: ${into} → ${b.name}` } };
+    case "checking": return { busy: `Checking against ${into}…` };
+    case "working": return { busy: r.k === "pull" ? `Rebasing onto origin and pushing…` : `${sim.method === "rebase" ? "Rebasing onto" : "Merging"} ${BASE}…` };
+    case "clean": {
+      const how = r.k === "pull" ? "rebase + push" : sim.method;
+      const blocked = r.k === "update" && b.changed > 0;
+      return { ok: "No conflicts", how,
+        main: { label: r.k === "pull" ? "Pull & push" : `Bring in ${n}`, icon: r.k === "pull" ? "down" : "merge", disabled: blocked,
+          tip: blocked ? `${b.changed} uncommitted files in the way: commit first` : r.k === "pull" ? `Rebases ${leaf} onto origin's ${plural(n, "commit")}, then pushes` : `${sim.method === "rebase" ? `Rebases ${leaf} onto ${BASE}` : `Merges ${BASE} into ${leaf}`} (recommended)`,
+          cmd: r.k === "pull" ? `git pull --rebase && git push (on ${leaf})` : sim.method === "rebase" ? `git rebase ${BASE} (on ${leaf})` : `git merge ${BASE} into ${leaf}` },
+        alt: blocked ? { label: "Commit first", tip: "Opens the commit form", act: "commit" } : null };
+    }
+    case "conflict": return { bad: `${plural(sim.files.length, "file")} conflict`, files: sim.files,
+      main: { label: "Bring in & resolve", icon: "merge", quiet: true, tip: `${b.head ? "" : `Checks out ${leaf}, then `}merges ${BASE} and stops in the resolver on ${plural(sim.files.length, "file")}`, cmd: `git checkout ${leaf} && git merge ${BASE} → resolver` } };
+  }
+}
+
+// MARK: running a flow with fake timing
+const wait = (ms) => new Promise((r) => setTimeout(r, reduced.matches ? Math.min(ms, 400) : ms));
+async function run(v, name, k, step) {
+  const b = find(v, name);
+  const f = (b.flow[k] ??= { phase: "idle" });
+  const q = quick(b, rows(b).find((r) => r.k === k));
+  if (step === "alt") return run(v, name, q.alt.act, "main");
+  const a = q.main;
+  if (!a || a.disabled) return;
+  toast(a.cmd);
+  if (f.phase === "idle" && needsCheck(b, k)) {
+    f.phase = "checking"; paint(v, name, k);
+    await wait(CHECK_MS);
+    f.phase = b.sim[k].files.length ? "conflict" : "clean"; paint(v, name, k); return;
+  }
+  if (f.phase === "conflict") { f.phase = "idle"; paint(v, name, k); return; } // the resolver takes over in the app
+  if (b.pr?.[k]) return;
+  f.phase = "working"; paint(v, name, k);
+  await wait(WORK_MS);
+  if (k === "commit") { b.changed = 0; if (v === "c") b.unpushed += 1; } // C shows the chain honestly: the new commit is now to push
+  if (k === "push") b.unpushed = 0;
+  if (k === "pull") { b.origin = 0; b.unpushed = 0; } // fast-forward: nothing to push; diverged: pull_and_push pushed it
+  if (k === "update") b.behind = 0;
+  if (k === "qa" || k === "main") b.pr = { ...b.pr, [k]: true };
+  delete b.flow[k]; f.phase = "idle";
+  paint(v, name, k, true);
+}
+
+// MARK: rendering
+const lane = (b) => `<span class="lane" style="--c:${PALETTE[b.color]}"></span>`;
+const bname = (b) => { const s = split(b.name); return `<span class="bname" title="${esc(b.name)}"><span class="dir">${esc(s.dir)}</span><span class="leaf">${esc(s.leaf)}</span></span>`; };
+const here = (b) => b.head ? `<span class="here" title="Checked out: this is the branch your working copy is on"><i></i>checked out</span>` : "";
+const msg = (b) => `<span class="msg" title="${esc(b.subject)}\n${esc(b.author)} · ${b.ago}">${esc(b.subject)} <span class="who">· ${esc(b.author)} · ${b.ago}</span></span>`;
+const id = (v, b, k, what) => `${v}-${what}-${k}-${slug(b.name)}`;
+const attrs = (v, b, k, step) => `data-v="${v}" data-branch="${esc(b.name)}" data-k="${k}" data-step="${step}"`;
+
+/** The result line of a dry run or a running step, shared by every variant. */
+function result(v, b, r, q, cls = "res") {
+  if (q.busy) return `<div class="${cls}" role="status">${SPIN()}<span class="muted">${q.busy}</span></div>`;
+  if (q.ok) return `<div class="${cls}">${CHECK()}<span>${q.ok}</span><span class="muted">· ${q.how}</span>${link(v, b, r.k, q.main)}${q.alt ? altLink(v, b, r.k, q.alt) : ""}</div>`;
+  if (q.bad) {
+    if (v === "c") return `<div class="${cls}">${DASH()}<span class="muted" title="${q.files.map(esc).join("\n")}">${q.bad}</span>${link(v, b, r.k, q.main)}</div>`; // C: files in the tooltip, the row never grows
+    const open = b.open[r.k];
+    return `<div class="${cls}">${DASH()}<span class="muted">${q.bad}</span>
+      <button class="tl quiet" id="${id(v, b, r.k, "files")}" data-toggle="${r.k}" data-v="${v}" data-branch="${esc(b.name)}" aria-expanded="${!!open}" title="${q.files.map(esc).join("\n")}">${open ? "hide" : "files"}</button>
+      ${link(v, b, r.k, q.main)}</div>${open ? `<ul class="files">${q.files.map((f) => `<li class="num" title="${esc(f)}">${esc(f.split("/").pop())}</li>`).join("")}</ul>` : ""}`;
+  }
+  return "";
+}
+const link = (v, b, k, a, extra = "") => `<button class="tl${a.quiet ? " quiet" : ""}" id="${id(v, b, k, "go")}" ${attrs(v, b, k, "main")} title="${esc(a.tip)}"${a.disabled ? ' aria-disabled="true"' : ""}>${a.label}${extra}</button>`;
+const altLink = (v, b, k, a) => `<button class="tl quiet" id="${id(v, b, k, "alt")}" ${attrs(v, b, k, "alt")} title="${a.tip}">${a.label}</button>`;
+const iconBtn = (v, b, k, a) => `<button class="tib" id="${id(v, b, k, "go")}" ${attrs(v, b, k, "main")} title="${esc(a.label)}\n${esc(a.tip)}" aria-label="${esc(a.label)}">${I(a.icon, 12)}</button>`;
+
+/** One checklist row. `how`: a (text link at the right on hover), b (tiny icon after the count), c (passive). */
+function row(v, b, r, i, how) {
+  if (r.ok) return `<li class="ck ok" data-row="${r.k}" style="--i:${i}" title="${r.tip}">${CHECK()}<span class="lbl">${r.label}</span></li>`;
+  const q = quick(b, r);
+  const idle = !q.busy && !q.ok && !q.bad;
+  const head = `${r.x ? XMARK() : DASH()}<span class="lbl">${r.label}</span><span class="d num">${r.d}</span>`;
+  if (how === "c") return `<li class="ck todo passive" data-row="${r.k}" title="${r.tip}">${head}</li>`;
+  const trigger = idle && q.main ? (how === "a" ? `<span class="sp"></span>${link(v, b, r.k, q.main, I("arrow", 11))}` : iconBtn(v, b, r.k, q.main)) : "";
+  return `<li class="ck todo${idle ? "" : " live"}" title="${r.tip}">${head}${trigger}</li>${idle ? "" : `<li class="sub">${result(v, b, r, q)}</li>`}`;
+}
+/** C: the next step's action, shown right after the tick it acts on (no label: the tick already says it). */
+/** C: the right column. The first missing step's label, then its action or the result of running it. */
+function nextLine(v, b) {
+  let r = rowsC(b).find((x) => !x.ok && !(b.pr?.[x.k]));
+  if (r?.k === "push" && b.origin > 0) r = rows(b).find((x) => x.k === "pull"); // diverged: a plain push would be refused, pull & push first
+  if (!r && !(b.qa && b.main)) return ""; // only PRs left open: nothing to do here
+  if (!r) return `<div class="qa-col"><button class="qpill" id="${id(v, b, "delete", "go")}" data-plain="git branch -d ${esc(b.name)} && git push origin --delete ${esc(b.name)}" title="Merged into qa and ${BASE}: safe to delete">Delete</button></div>`;
+  const q = quick(b, r);
+  const why = { commit: "Uncommitted changes", push: `${plural(b.unpushed, "commit")} to push`, pull: `${plural(b.origin, "new commit")} on origin`, update: `${b.behind} behind ${BASE}`, qa: "Not in qa", main: `Not in ${BASE}` }[r.k];
+  const pill = (a) => `<button class="qpill${a.quiet ? " quiet" : ""}" id="${id(v, b, r.k, "go")}" ${attrs(v, b, r.k, "main")} title="${esc(why)}\n${esc(a.tip)}"${a.disabled ? ' aria-disabled="true"' : ""}>${r.k === "qa" || r.k === "main" ? `PR to ${r.k}` : a.label}${I("arrow", 12)}</button>`;
+  let note = "", main = "";
+  if (q.busy) { note = ""; main = `<span class="qpill busy" role="status">${SPIN()}${r.k === "commit" ? "Committing…" : q.busy}</span>`; }
+  else if (q.ok) { note = `${CHECK()}<span>${q.ok}</span><span class="muted">· ${q.how}</span>`; main = pill(q.main) + (q.alt ? altLink(v, b, r.k, q.alt) : ""); }
+  else if (q.bad) { note = `${DASH()}<span class="muted" title="${q.files.map(esc).join("\n")}">${q.bad}</span>`; main = pill(q.main); }
+  else main = pill(q.main);
+  return `<div class="qa-col"><div class="qa-note">${note}</div><div class="qa-main">${main}</div></div>`;
+}
+function next(b) {
+  const r = rows(b).find((x) => !x.ok && !(b.pr?.[x.k]));
+  return r;
+}
+function actions(v, b) {
+  const r = next(b);
+  let primary;
+  if (!r) primary = `<button class="primary" id="${v}-next-${slug(b.name)}" data-plain="git branch -d ${esc(b.name)} && git push origin --delete ${esc(b.name)}" title="Merged into qa and ${BASE}: safe to delete">Delete</button>`;
+  else { const q = quick(b, r); primary = q.main && !q.busy ? `<button class="primary" id="${v}-next-${slug(b.name)}" ${attrs(v, b, r.k, "main")} title="${esc(q.main.tip)}"${q.main.disabled ? ' aria-disabled="true"' : ""}>${q.main.label}</button>` : `<span class="primary ghost">${SPIN()}Working…</span>`; }
+  const cls = b.head ? "ib" : "ib hover-only";
+  return `<div class="actions">${v === "c" ? "" : primary}<span class="sp"></span>
+    <button class="${cls}" id="${v}-focus-${slug(b.name)}" data-plain="focus view · ${esc(b.name)}" title="Focus: just this branch, its commits and where it merged" aria-label="Focus">${I("focus")}</button>
+    <button class="${cls}" id="${v}-more-${slug(b.name)}" data-plain="open branch menu · ${esc(b.name)}" title="More: checkout, rename, copy name, delete…" aria-label="More">${I("more")}</button></div>`;
+}
+// MARK: C · full-width rows, the checklist as a chain
+/** Committed → Pushed → qa → main is one chain: show it up to its first missing step and hide what that implies.
+ *  Pulled (new on origin) and Synced (behind main) are side steps: Pulled only when origin has something. */
+function rowsC(b) {
+  const all = rows(b), by = Object.fromEntries(all.map((r) => [r.k, r]));
+  const short = { commit: `${b.changed}`, push: `↑${b.unpushed}`, pull: `↓${b.origin}`, update: `↓${b.behind}`, qa: b.pr?.qa ? "PR open" : "", main: b.pr?.main ? "PR open" : "" };
+  const out = [];
+  for (const k of ["commit", "push"]) { out.push(by[k]); if (!by[k].ok) break; }
+  if (!by.pull.ok) out.push(by.pull);
+  out.push(by.update);
+  if (by.commit.ok && by.push.ok) for (const k of ["qa", "main"]) { out.push(by[k]); if (!by[k].ok) break; } // unpushed work can't be in qa or main yet
+  return out.map((r) => ({ ...r, d: short[r.k] }));
+}
+/** C's stack, never redundant. The chain Committed → Pushed → qa → main shows only its furthest done step (✓; main
+ *  counts as having passed qa) and, if it's Committed or Pushed, its first missing one (–). qa and main never show as
+ *  missing. Origin (new commits to pull) only when there's something to pull (sharing the line with Pushed as "Origin"
+ *  when both are missing); Unsynced (red ✕) only when behind main. 1–3 lines. */
+function stackC(b) {
+  const by = Object.fromEntries(rows(b).map((r) => [r.k, r]));
+  const chain = ["commit", "push", "qa", "main"].map((k) => by[k]);
+  const missing = chain.findIndex((r) => !r.ok);
+  const done = missing === -1 ? chain.length - 1 : missing - 1;
+  const behind = b.main ? 0 : b.behind;
+  const out = [];
+  if (done >= 0) out.push({ ...chain[done], d: "" });
+  if (missing === 0 || missing === 1) {
+    const r = chain[missing];
+    const both = r.k === "push" && b.origin > 0;
+    out.push({ ...r, label: both ? "Origin" : r.label, d: "", tip: both ? `${r.tip}\n${by.pull.tip}` : r.tip });
+  }
+  if (b.origin > 0 && missing !== 1) out.push({ ...by.pull, d: "" });
+  if (behind > 0) out.push({ ...by.update, label: "Unsynced", x: true, d: "", tip: `${behind} commits on ${BASE} this branch doesn't have` });
+  return out;
+}
+function cardC(v, b) {
+  const s = split(b.name);
+  const icons = b.head ? "ib" : "ib hover-only";
+  return `<article class="card crow${b.head ? " head" : ""}" id="${v}-card-${slug(b.name)}"${b.head ? ' aria-label="Checked out branch"' : ""}>
+  <div class="who">${lane(b)}<div class="txt"><span class="nm" title="${esc(b.name)}${b.head ? "\nChecked out: your working copy is on this branch" : ""}"><span class="leaf">${esc(s.leaf)}</span><span class="dir">${esc(s.dir)}</span>${b.head ? '<span class="sr">checked out</span>' : ""}</span>
+    <span class="sub1" title="${esc(b.subject)}\n${esc(b.author)} · ${b.ago}">${esc(b.subject)} · ${esc(b.author)} · ${b.ago}</span>
+    <ul class="checks stack">${stackC(b).map((r, i) => row(v, b, r, i, "c")).join("")}</ul></div></div>
+  <div class="nx">${nextLine(v, b)}</div>
+  <div class="actions"><button class="${icons} qicon" id="${v}-focus-${slug(b.name)}" data-plain="focus view · ${esc(b.name)}" title="Focus: just this branch, its commits and where it merged" aria-label="Focus">${IC("focus")}</button>
+    <button class="${icons} qicon" id="${v}-more-${slug(b.name)}" data-plain="open branch menu · ${esc(b.name)}" title="More: checkout, rename, copy name, delete…" aria-label="More">${IC("more")}</button></div>
+</article>`;
+}
+/** C's icon buttons: lucide "focus" (corner brackets around a dot) and "ellipsis", 16px, 1.75 stroke. */
+const IC = (k) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${{
+  focus: '<circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>',
+  more: '<circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+}[k]}</svg>`;
+const card = (v, b) => v === "c" ? cardC(v, b) : `<article class="card${b.head ? " head" : ""}" id="${v}-card-${slug(b.name)}">
+  <div class="top">${lane(b)}${bname(b)}${here(b)}</div>
+  ${msg(b)}
+  <ul class="checks dense">${rows(b).map((r, i) => row(v, b, r, i, v)).join("")}</ul>
+  ${actions(v, b)}
+</article>`;
+const toolbar = (v) => `<div class="toolbar"><span class="title">Branches</span><span class="count num">${BRANCHES.length}</span><span class="sp"></span>
+  <span class="base" title="Every branch is compared against ${BASE}">${I("branch", 14)}base <b class="num" style="font-weight:500;color:var(--fg)">${BASE}</b></span>
+  <button class="ib" id="${v}-reset" data-reset="${v}" title="Reset this tab's flows to the start" aria-label="Reset">${I("refresh")}</button></div>`;
+const render = (v) => toolbar(v) + `<div class="${v === "c" ? "listc" : "grid"}">${data(v).map((b) => card(v, b)).join("")}</div>`;
+
+function paintAll(v) {
+  const slot = document.querySelector(`#variant-${v} .slot`);
+  slot.classList.remove("in"); slot.innerHTML = render(v); void slot.offsetWidth; slot.classList.add("in");
+}
+/** Re-render one card, keep focus on the same step (or the card's next one). `landed`: the row just turned green. */
+function paint(v, name, k, landed = false) {
+  const b = find(v, name);
+  const old = document.getElementById(`${v}-card-${slug(name)}`);
+  const had = document.activeElement?.id;
+  old.outerHTML = card(v, b);
+  const el = document.getElementById(`${v}-card-${slug(name)}`);
+  el.classList.add("repaint"); // only the row that just landed draws its check again
+  if (landed) { if (v === "c") el.querySelector(".ck.ok")?.classList.add("landed"); /* C: the furthest done step is the one that just moved */ else { const r = rows(b).findIndex((x) => x.k === k); el.querySelectorAll(".checks > .ck")[r]?.classList.add("landed"); } }
+  (document.getElementById(had) ?? el.querySelector(`[data-k="${k}"]`) ?? el.querySelector(".tl, .tib, .primary"))?.focus({ preventScroll: true });
+}
+
+// MARK: events
+const toastEl = document.getElementById("action-toast");
+let hide;
+function toast(cmd) {
+  toastEl.innerHTML = `<span class="k">Would run:</span><code>${esc(cmd)}</code>`;
+  toastEl.hidden = false; clearTimeout(hide); hide = setTimeout(() => (toastEl.hidden = true), 2600);
+}
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("button");
+  if (!el || el.classList.contains("tab")) return;
+  if (el.dataset.reset) { STATE[el.dataset.reset] = fresh(); return paintAll(el.dataset.reset); }
+  if (el.dataset.plain) return toast(el.dataset.plain);
+  if (el.dataset.toggle) { const b = find(el.dataset.v, el.dataset.branch); b.open[el.dataset.toggle] = !b.open[el.dataset.toggle]; return paint(el.dataset.v, b.name, el.dataset.toggle); }
+  if (el.dataset.k) run(el.dataset.v, el.dataset.branch, el.dataset.k, el.dataset.step);
+});
+
+// Tabs with #a..#c deep links and arrow keys.
+const tabs = [...document.querySelectorAll(".tab")];
+function pick(tab, focus = true) {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+  }
+  paintAll(tab.id.slice(-1));
+  if (focus) tab.focus();
+  history.replaceState(null, "", `#${tab.id.slice(-1)}`);
+}
+tabs.forEach((t, k) => {
+  t.addEventListener("click", () => pick(t));
+  t.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") pick(tabs[(k + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]);
+  });
+});
+pick(tabs.find((t) => location.hash.length === 2 && t.id === `tab-${location.hash.slice(1)}`) ?? tabs[0], false);
+addEventListener("hashchange", () => { const t = tabs.find((x) => x.id === `tab-${location.hash.slice(1)}`); if (t) pick(t, false); });
+
+</script>
+</body>
+</html>

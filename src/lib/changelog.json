@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.9.1",
+    "changes": [
+      { "kind": "improved", "title": "Branch rows that say what's next", "detail": "In the Collapsed view each branch is a compact row: ticks for what's done (committed, pushed, merged), a red mark when it's behind main, and one button for the next step. Check conflicts runs a dry run first, then Bring in. The branch you're on is highlighted." }
+    ]
+  },
+  {
     "version": "1.9.0",
     "changes": [
       { "kind": "improved", "title": "Bigger branch cards with their actions", "detail": "In the Collapsed view each branch card shows its last commit, where it's merged in words, and buttons for what's next: Commit, Push, Update from main, Check out, Safe to delete and Focus." },
