@@ -609,14 +609,13 @@
 <style>
   /* Commits collapsed: the branch as a big badge (122px: 14px padding around name, commit, the ticks' line and "N
      commits"; at most 720px wide; the slot adds the GAP around it), off the graph (14px here + the column's 8px padding)
-     and the right edge. No border: frosted glass (backdrop blur) with a faint wash of its lane color over the app's glows
-     and grain. Clicking it (or Enter/Space) opens its menu. The checked-out one stands out by difference (see below). */
+     and the right edge. No border: a faint wash of its lane color over the app's glows and
+     grain. No backdrop blur: the background moves, so every card would be blurred again on every frame. Clicking it (or Enter/Space) opens its menu. The checked-out one stands out by difference (see below). */
   .bcard {
     --done: oklch(0.52 0.15 150); --off: oklch(0.55 0.2 25); /* light theme: the neon and red would wash out on white */
     position: relative; display: grid; flex: 1 1 auto; max-width: 720px; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 10px; min-width: 0;
     box-sizing: border-box; height: 122px; margin: 0 6px 0 14px; padding: 14px 14px 14px 14px; border-radius: 16px; color: var(--foreground);
     background: color-mix(in oklab, var(--lane) 4.5%, transparent);
-    -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
   }
   .bcard.bcard:active { transform: none; } /* app.css presses every [role=button]: a whole card would visibly shrink */
   .bcard:focus-visible { outline: 2px solid color-mix(in oklab, var(--lane) 60%, var(--foreground)); outline-offset: 2px; }

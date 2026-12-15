@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.9.3",
+    "changes": [
+      { "kind": "fixed", "title": "Lighter branch cards", "detail": "The cards no longer blur the moving background behind them, which had to be redrawn all the time and could make the app feel slow." }
+    ]
+  },
+  {
     "version": "1.9.2",
     "changes": [
       { "kind": "improved", "title": "Branch cards, redesigned", "detail": "Rounded cards tinted with their branch color. Click a tick to do the next step, click the card for its menu, and See N commits to focus it. The branch you're on stands out with a Checked out chip." },
